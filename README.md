@@ -131,10 +131,10 @@ cannot leave them behind.
 | `GET /api/project?archived=true` | project names and whether a folder is gone |
 | `GET /api/session/active` | the sessions a turn is running for right now |
 | `GET /api/session?limit=200&parentID=null&order=desc` | the newest conversation of every project - read or not, so a green tile can never be invented for one |
+| `GET /api/session/<id>` | title, project, agent, model, cost, tokens, timestamps - or, read fresh every poll, the `viewed` marker of a green tile that is no longer its project's newest |
 | `GET /api/debug/location` | the project directories the server has materialized |
 | `GET /api/permission/request?location[directory]=<dir>` | who waits for approval |
 | `GET /api/form?location[directory]=<dir>` | who waits for an answer |
-| `GET /api/session/<id>` | title, project, agent, model, cost, tokens, timestamps |
 | `POST /api/session/<id>/view` | mark a finish as looked at (`time.viewed`) |
 
 `/api/session/active` is the only authoritative answer to "is it working right
@@ -177,7 +177,10 @@ set in its own storage), so an applet-only rule could never match.
   a **green** one (or *Mark finished agents as seen*) posts the view, so the
   studio's dot for the same conversation goes out, and stays out across restarts.
 - Opening a conversation in the studio posts the view too, so the panel's tile
-  clears on its next poll.
+  clears on its next poll. A green tile stays followed even after another
+  conversation of the same project takes the newest slot (a suspended chat's
+  `updated` moving ahead is enough): it is re-read fresh on every poll until the
+  marker catches up, so a view posted elsewhere still reaches it.
 - The marker has no history, so on the very first run the panel would open with a
   row of green for finished conversations nobody has ever marked viewed. The
   studio closes that gap: it publishes the view for every row whose dot it is

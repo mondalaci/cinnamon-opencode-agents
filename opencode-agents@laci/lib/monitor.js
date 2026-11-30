@@ -104,6 +104,11 @@ var Monitor = class Monitor {
         this._servers = [];
         this._projectCache = {};
         this._sessionCache = {};
+        // Per server, the unread finishes the last sweep reported as a green
+        // tile. They are re-read until the server says somebody has seen them,
+        // even after they stop being their project's newest conversation. See
+        // _scanServer.
+        this._tracked = {};
         // A session's title is filled in by the server shortly after it starts,
         // so a record that arrived without one is re-read on the next poll
         // rather than trusted for the whole metadata TTL.
@@ -296,11 +301,14 @@ var Monitor = class Monitor {
     // the panel only ever asks about the handful of sessions that are live.
     // A record without a title is already stale: the server names a
     // conversation a moment after it starts, so the title would otherwise be
-    // pinned to the session id for the whole metadata TTL.
-    async _session(client, server, id) {
+    // pinned to the session id for the whole metadata TTL. `fresh` bypasses
+    // the cache for a conversation whose `viewed` marker is the point of the
+    // read - a cached record would keep the panel's green tile up for a whole
+    // TTL after somebody read the finish elsewhere.
+    async _session(client, server, id, fresh) {
         let key = server.id + "|" + id;
         let cached = this._sessionCache[key];
-        if (cached) {
+        if (cached && !fresh) {
             let ttl = cached.info && cached.info.title ? this.metadataTtlMs : this._titlelessTtlMs;
             if (now() - cached.at < ttl) {
                 return cached.info;
@@ -462,21 +470,68 @@ var Monitor = class Monitor {
             this.log("opencode-agents: " + server.id + " recent session list failed: " + e.message);
         }
 
-        let infos = await mapLimit(order, 6, (id) => doneIds[id] || this._session(client, server, id));
+        // An unread finish the panel is already showing as a green tile has to
+        // be followed until somebody reads it, even after it stops being its
+        // project's newest conversation. Otherwise a finish that is displaced
+        // from that slot (a suspended conversation's `updated` moves ahead,
+        // another conversation starts in the project) simply stops being
+        // reported: the panel's fallback keeps its green tile, and a view
+        // posted from the studio - or the web chat - can never reach it. These
+        // are read fresh, because the `viewed` marker is exactly what settles
+        // them. Only a `done` session is tracked: a running or blocked one is
+        // re-reported by the active/blocked sweep while it lasts, and its
+        // finish reaches the root list at the moment it happens.
+        let tracked = this._tracked[server.id] || {};
+        let trackedFresh = {};
+        for (let id in tracked) {
+            if (!ids[id]) {
+                ids[id] = true;
+                order.push(id);
+                trackedFresh[id] = true;
+            }
+        }
+
+        let infos = await mapLimit(order, 6, (id) => doneIds[id] || this._session(client, server, id, trackedFresh[id]));
+        // Settle the tracked ones: still finished and unread keeps the green
+        // tile, read turns it into the plain idle row the panel drops, and a
+        // 404 leaves no done flag either, so the tile goes as well.
+        for (let i = 0; i < order.length; i++) {
+            let id = order[i];
+            if (!trackedFresh[id]) {
+                continue;
+            }
+            let info = infos[i];
+            let time = info && info.time ? info.time : {};
+            if (info && time.idle) {
+                if (time.viewed && time.viewed >= time.idle) {
+                    seenIds[id] = info;
+                } else {
+                    doneIds[id] = info;
+                }
+            }
+        }
+
+        let nextTracked = {};
         for (let i = 0; i < order.length; i++) {
             let id = order[i];
             let info = infos[i];
             let blocked = blockedBySession[id] || null;
+            let done = !!doneIds[id];
+            let running = !!active[id];
             result.sessions.push(this._buildSession(id, {
-                active: !!active[id],
+                active: running,
                 blocked: blocked,
-                done: !!doneIds[id],
+                done: done,
                 seen: !!seenIds[id],
                 info: info,
                 server: server,
                 projects: projects.names,
             }));
+            if (done) {
+                nextTracked[id] = true;
+            }
         }
+        this._tracked[server.id] = nextTracked;
 
         result.blockedCount = blockedCount;
         result.ok = true;

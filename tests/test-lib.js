@@ -920,6 +920,88 @@ async function testMonitorViewedMarker() {
         rejected ? String(rejected.status) : "no error");
 }
 
+// A finish has to stay followed after it stops being its project's newest
+// conversation. The panel is still showing its green tile, and the view that
+// clears it may be posted from the studio or the web chat at any later time -
+// so the monitor cannot just drop the conversation from its report and leave
+// the panel's fallback holding "done" for good.
+async function testMonitorFollowsDisplacedFinish() {
+    let fixedPort = env("OPENCODE_TEST_FIXED_PORT");
+    let stateFile = env("OPENCODE_TEST_STATE");
+    let original = readFile(stateFile);
+    let directory = env("OPENCODE_TEST_WORK") + "/proj-t";
+
+    // A finished conversation that is its project's newest for now, and a
+    // second one that will overtake it on `updated` without ever finishing (a
+    // suspended chat, as far as the panel can tell).
+    let state = JSON.parse(original);
+    state.sessions.push({
+        id: "ses_tracked_j", directory: directory, status: "idle",
+        title: "Finish that gets displaced", agent: "build", updated: 100,
+        time: { created: 1, updated: 100, idle: 100 },
+    });
+    state.sessions.push({
+        id: "ses_later_k", directory: directory, status: "idle",
+        title: "Started later, never finished", agent: "build", updated: 90,
+    });
+    writeFile(stateFile, JSON.stringify(state));
+
+    let monitor = new Monitor(monitorOptions({
+        intervalSeconds: 1,
+        metadataTtlSeconds: 30,
+        discoverOptions: { useService: false, useProc: false, extraServers: "127.0.0.1:" + fixedPort },
+    }));
+    let models = [];
+    monitor.onUpdate = function (model) { models.push(model); };
+    monitor.start();
+
+    check("monitor: the displaced-finish first sweep arrives",
+        await until(function () { return models.length >= 1; }, 20000), "no model");
+    let first = models.length ? byId(models[0].sessions, "ses_tracked_j") : null;
+    check("monitor: the unread finish starts as a green dot", !!first && first.done === true,
+        JSON.stringify(first && { done: first.done }));
+
+    // The other conversation's `updated` moves ahead, so it takes the project's
+    // newest slot and the finished one is no longer in the root list.
+    state = JSON.parse(readFile(stateFile));
+    byId(state.sessions, "ses_later_k").updated = 9999;
+    writeFile(stateFile, JSON.stringify(state));
+
+    let second = null;
+    await until(function () {
+        let model = models[models.length - 1];
+        return models.length >= 2 && !!byId(model.sessions, "ses_tracked_j");
+    }, 6000);
+    second = models.length ? models[models.length - 1] : null;
+    let displaced = second ? byId(second.sessions, "ses_tracked_j") : null;
+    check("monitor: a displaced finish is still reported", !!displaced,
+        second ? second.sessions.map(function (s) { return s.id; }).join(",") : "no model");
+    check("monitor: and it stays a green dot", !!displaced && displaced.done === true,
+        JSON.stringify(displaced && { done: displaced.done }));
+
+    // Reading it elsewhere posts the idle stamp the panel already saw.
+    let client = new OpencodeClient({ host: "127.0.0.1", port: parseInt(fixedPort, 10) });
+    await client.viewSession("ses_tracked_j", 100);
+
+    let read = null;
+    await until(function () {
+        let row = byId(models[models.length - 1].sessions, "ses_tracked_j");
+        if (row && row.seen === true && row.done === false) {
+            read = row;
+            return true;
+        }
+        return false;
+    }, 6000);
+    monitor.stop();
+    writeFile(stateFile, original);
+
+    check("monitor: a view clears the displaced green tile", !!read,
+        read ? State.rawState(read) : "still done");
+    if (read) {
+        equal("monitor: the panel drops the viewed displaced finish", State.rawState(read), "idle");
+    }
+}
+
 // A conversation is given its title a moment after it starts, so a record that
 // arrived without one has to be re-read on the next poll instead of being
 // trusted for the whole metadata TTL - otherwise the tile keeps showing the
@@ -1140,6 +1222,7 @@ async function run() {
     await testMonitorWithProcDiscovery();
     await testMonitorSessions();
     await testMonitorViewedMarker();
+    await testMonitorFollowsDisplacedFinish();
     await testMonitorRefreshesTitle();
     await testMonitorExtraServersAndErrors();
     await testMonitorReactsToStateChanges();
