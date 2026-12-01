@@ -100,7 +100,17 @@
             "type": "page",
             "title": "Actions",
             "sections": [
+                "section-studio",
                 "section-actions"
+            ]
+        },
+        "section-studio": {
+            "type": "section",
+            "title": "Studio",
+            "keys": [
+                "studio-endpoint",
+                "studio-command",
+                "studio-info"
             ]
         },
         "section-actions": {
@@ -219,6 +229,7 @@
         "type": "combobox",
         "default": "copy",
         "description": "Action for a session",
+        "tooltip": "What the menu's session action does: copy the conversation's id, run a command, or nothing. Clicking a tile always opens the conversation in the studio.",
         "options": {
             "Copy the session ID": "copy",
             "Run a command": "command",
@@ -235,6 +246,22 @@
     "click-command-info": {
         "type": "label",
         "description": "The command runs from the applet when you use 'Run command for this session' in a session's submenu."
+    },
+    "studio-endpoint": {
+        "type": "entry",
+        "default": "http://127.0.0.1:45998",
+        "description": "Studio endpoint",
+        "tooltip": "Where a running opencode project studio listens for a request to open a conversation. Leave empty for the studio's fixed port."
+    },
+    "studio-command": {
+        "type": "entry",
+        "default": "opencode-projects-studio-dev",
+        "description": "Studio command",
+        "tooltip": "Starts the studio when none is running. It receives the conversation in the KPS_OPEN_SESSION environment variable."
+    },
+    "studio-info": {
+        "type": "label",
+        "description": "Clicking a tile opens its conversation in the opencode project studio. Middle click dismisses a finished agent's green tile, right click opens the menu."
     },
     "tile-show-project": {
         "type": "switch",
@@ -275,6 +302,6 @@
     },
     "tiles-info": {
         "type": "label",
-        "description": "Every agent gets a tile: the project over the conversation subject, with a thin amber bar along its top edge that sweeps while the agent works. The colours follow the opencode project studio: a blocked tile (the agent waits for you) fills red, an unread finish fills green, and a working one keeps the panel background. Clicking a green tile acknowledges it, and it slides away. The menu lists every session with its project, agent, model and status. The applet never shows desktop notifications."
+        "description": "Every agent gets a tile: the project over the conversation subject, with a thin amber bar along its top edge that sweeps while the agent works. The colours follow the opencode project studio: a blocked tile (the agent waits for you) fills red, an unread finish fills green, and a working one keeps the panel background. Left click opens the conversation in the studio, middle click dismisses a green tile, right click opens the menu. The applet never shows desktop notifications."
     }
 }

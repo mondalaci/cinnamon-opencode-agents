@@ -19,6 +19,7 @@ const Tiles = imports.lib.tiles;
 const Monitor = imports.lib.monitor.Monitor;
 const AgentIcon = imports.lib.agenticon;
 const Easing = imports.lib.easing;
+const Studio = imports.lib.studio;
 const Procfs = imports.lib.procfs;
 
 let failures = 0;
@@ -154,6 +155,37 @@ function testFormat() {
     check("format: tooltip shows the project", tooltip.indexOf("example") >= 0, tooltip);
     check("format: tooltip shows the question", tooltip.indexOf("waiting for an answer: Red or blue?") >= 0, tooltip);
     check("format: tooltip names the applet", tooltip.indexOf("OpenCode Agents") >= 0, tooltip);
+}
+
+// ---------------------------------------------------------------- studio
+
+function testStudio() {
+    check("studio: a session id is one", Studio.isSessionID("ses_dcf10cbcfffee8nIcAtzdIcG5Z"), "");
+    check("studio: a bare word is not", !Studio.isSessionID("hello"), "");
+    check("studio: an empty string is not", !Studio.isSessionID(""), "");
+    check("studio: an id with a slash is not", !Studio.isSessionID("ses_a/b"), "");
+    check("studio: a query string is not an id", !Studio.isSessionID("ses_a&x=1"), "");
+    check("studio: no id at all is not", !Studio.isSessionID(null), "");
+
+    equal("studio: the default endpoint", Studio.endpoint(""), "http://127.0.0.1:45998");
+    equal("studio: an empty setting means the default", Studio.endpoint("   "), "http://127.0.0.1:45998");
+    equal("studio: trailing slashes are dropped", Studio.endpoint("http://host:1///"), "http://host:1");
+    equal("studio: the configured endpoint", Studio.endpoint(" http://127.0.0.1:5000 "), "http://127.0.0.1:5000");
+
+    equal("studio: the focus URL", Studio.focusUrl("http://127.0.0.1:45998", "ses_abc"),
+        "http://127.0.0.1:45998/focus?session=ses_abc");
+    equal("studio: the focus URL on a configured endpoint", Studio.focusUrl("http://host:1/", "ses_abc"),
+        "http://host:1/focus?session=ses_abc");
+    equal("studio: the focus URL escapes the id", Studio.focusUrl("", "ses_a b"),
+        "http://127.0.0.1:45998/focus?session=ses_a%20b");
+
+    let argv = Studio.launchArgv("opencode-projects-studio-dev", "ses_abc");
+    equal("studio: the launch hands the session over in the environment", argv[0], "env");
+    equal("studio: the launch sets KPS_OPEN_SESSION", argv[1], "KPS_OPEN_SESSION=ses_abc");
+    equal("studio: the launch keeps the command", argv[2], "opencode-projects-studio-dev");
+    equal("studio: the launch parses the command line", Studio.launchArgv("studio --dev 'a b'", "ses_x")[4], "a b");
+    equal("studio: no command means no launch", Studio.launchArgv("", "ses_abc").length, 0);
+    equal("studio: a blank command means no launch", Studio.launchArgv("  ", "ses_abc").length, 0);
 }
 
 // ----------------------------------------------------------------- state
@@ -1234,6 +1266,7 @@ async function run() {
 
     testFormat();
     testState();
+    testStudio();
     testTiles();
     testEasing();
     testAgentIcon();

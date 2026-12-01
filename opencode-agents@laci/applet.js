@@ -13,8 +13,11 @@
 // project studio: red blocked (an agent waits for you), amber working, green
 // finished but not yet acknowledged, grey nothing to do. While an agent works
 // an amber segment sweeps along the bar, a tile that waits for a human burns red
-// and one whose answer nobody has read turns green, and clicking such a tile
-// acknowledges it, so it slides away.
+// and one whose answer nobody has read turns green.
+//
+// The tile behaves like the notification it is: the left button opens the
+// conversation in the opencode project studio (see lib/studio.js), the middle
+// button dismisses a green tile, and the right button opens the menu.
 //
 // The menu has the details (project, agent, model, status, cost) and the
 // per-session actions. See lib/state.js for the tile states and lib/monitor.js
@@ -42,12 +45,15 @@ const Format = imports.lib.format;
 const AgentIcon = imports.lib.agenticon;
 const State = imports.lib.state;
 const Tiles = imports.lib.tiles;
+const Studio = imports.lib.studio;
 const Easing = imports.lib.easing;
+const Client = imports.lib.client;
 const Monitor = imports.lib.monitor.Monitor;
 
 const REFRESH_ICON = "view-refresh-symbolic";
 const SETTINGS_ICON = "preferences-system-symbolic";
 const SEEN_ICON = "object-select-symbolic";
+const STUDIO_ICON = "window-new-symbolic";
 const OVERFLOW_STYLE = "opencode-agents-tile-overflow";
 const BAR_STYLE = "opencode-agents-bar";
 const BAR_TRACK_STYLE = "opencode-agents-bar-track";
@@ -259,6 +265,8 @@ class OpencodeAgentsApplet extends Applet.Applet {
 
         this.settings.bind("click-action", "clickAction", null);
         this.settings.bind("click-command", "clickCommand", null);
+        this.settings.bind("studio-endpoint", "studioEndpoint", null);
+        this.settings.bind("studio-command", "studioCommand", null);
         this.settings.bind("transient-projects", "transientProjects", this._onTransientProjectsChanged);
     }
 
@@ -701,12 +709,23 @@ class OpencodeAgentsApplet extends Applet.Applet {
         tile._ocCooling = false;
         tile._ocCoolId = 0;
 
-        // Clicking a tile acknowledges its finished agent (the green fill) and
-        // opens the menu, so the user can act on the session.
-        tile.connect("button-release-event", () => {
-            this._acknowledge(id);
-            if (!this.menu.isOpen) {
+        // The mouse is the whole interaction, and it reads like the
+        // notification a tile is: the left button opens the conversation in the
+        // studio, the middle button dismisses the green finish without leaving
+        // the panel, and the right button opens the menu. The press is what
+        // counts, not the release - Cinnamon opens the applet's own context
+        // menu on a right press, and returning true here keeps it from doing
+        // that underneath ours.
+        tile.connect("button-press-event", (actor, event) => {
+            let button = event.get_button();
+            if (button === 1) {
+                this._openStudio(id);
+            } else if (button === 2) {
+                this._acknowledge(id);
+            } else if (button === 3) {
                 this.menu.open();
+            } else {
+                return false;
             }
             return true;
         });
@@ -1211,9 +1230,9 @@ class OpencodeAgentsApplet extends Applet.Applet {
 
     // ---- acknowledging a finished agent --------------------------------
 
-    // Only a finished (green) agent can be acknowledged; clicking a working or
-    // blocked tile just opens the menu. Marking a live session would otherwise
-    // swallow the green fill the moment it finishes.
+    // Only a finished (green) agent can be acknowledged; a middle click on a
+    // working or blocked tile does nothing. Marking a live session would
+    // otherwise swallow the green fill the moment it finishes.
     _acknowledge(id) {
         if (!id || Tiles.isMarker(id) || this._states[id] !== "done") {
             return;
@@ -1827,6 +1846,10 @@ class OpencodeAgentsApplet extends Applet.Applet {
         }
         item.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
+        let openItem = new PopupMenu.PopupIconMenuItem("Open in studio", STUDIO_ICON, St.IconType.SYMBOLIC);
+        openItem.connect("activate", () => this._openStudio(session.id));
+        item.menu.addMenuItem(openItem);
+
         let copyItem = new PopupMenu.PopupIconMenuItem("Copy session ID", "edit-copy-symbolic", St.IconType.SYMBOLIC);
         copyItem.connect("activate", () => this._copyToClipboard(session.id));
         item.menu.addMenuItem(copyItem);
@@ -1848,6 +1871,38 @@ class OpencodeAgentsApplet extends Applet.Applet {
     }
 
     // ---- actions -------------------------------------------------------
+
+    // Opens the conversation in the opencode project studio. A running studio
+    // is asked over its loopback endpoint; when nothing answers there, the
+    // studio is started on the conversation instead. A green tile is
+    // acknowledged on the way, so the panel does not keep a finish the user has
+    // just gone to read.
+    _openStudio(id) {
+        if (!Studio.isSessionID(id)) {
+            return;
+        }
+        this._acknowledge(id);
+        let url = Studio.focusUrl(this.studioEndpoint, id);
+        Client.httpGet(url).then((response) => {
+            if (response.status >= 200 && response.status < 300) {
+                return;
+            }
+            this._launchStudio(id);
+        }).catch(() => this._launchStudio(id));
+    }
+
+    _launchStudio(id) {
+        let argv = Studio.launchArgv(this.studioCommand, id);
+        if (argv.length === 0) {
+            this._error("no studio answered and no studio command is set", null);
+            return;
+        }
+        try {
+            Util.spawn(argv);
+        } catch (e) {
+            this._error("cannot start the studio", e);
+        }
+    }
 
     // Deliberately silent: the applet never raises desktop notifications.
     _copyToClipboard(text) {

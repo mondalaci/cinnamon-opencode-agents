@@ -44,10 +44,15 @@ Fix the widget… Ask which file… Refactor the …
   conversation's subject. A tile widens into the free panel space to show them
   in full, and only ellipsizes a line when the row as a whole runs out of room.
 - **Acknowledging** - a finished agent keeps its green tile until somebody
-  looks at it. Clicking its tile (or *Mark finished agents as seen* in the menu)
-  marks it viewed **on the server**, so the opencode project studio drops its own
-  green dot for the same conversation and every other client agrees - see *Seen
-  is a server fact* below.
+  looks at it. Middle-clicking its tile (or *Mark finished agents as seen* in the
+  menu) marks it viewed **on the server**, so the opencode project studio drops
+  its own green dot for the same conversation and every other client agrees - see
+  *Seen is a server fact* below.
+- **The tile is the notification** - the left button opens the conversation in
+  the opencode project studio (see *Jumping to the studio* below), the middle
+  button dismisses a green tile, and the right button opens the menu, where
+  every action lives. A tile left alone keeps its green fill until somebody
+  looks at it, so the panel is the list of what still wants attention.
 - **`+N`** - more agents are working than the tile limit allows.
 - **Motion** - a session that starts slides in from the left and fades in; one
   that leaves slides out to the left and fades out, while the tiles to its right
@@ -67,10 +72,10 @@ Fix the widget… Ask which file… Refactor the …
 - **Never any desktop notification** - the applet only draws in the panel. The
   tooltip and the menu carry the details.
 
-Clicking the applet opens the menu: every server with its live sessions, each
-session with its project, agent, model, status and (optionally) cost, plus
-per-session actions (copy the session ID, mark as seen, or run a command).
-Hovering shows a tooltip summary.
+Clicking the applet (outside its tiles) opens the menu: every server with its
+live sessions, each session with its project, agent, model, status and
+(optionally) cost, plus per-session actions (open in the studio, copy the session
+ID, mark as seen, run a command). Hovering shows a tooltip summary.
 
 ## Install
 
@@ -173,9 +178,10 @@ project studio. Nothing else can tell a finish somebody has read from one they
 have not - the apps' own notes are private to each (the studio keeps its unread
 set in its own storage), so an applet-only rule could never match.
 
-- Clicking a red/amber/green tile does not change anything server side; clicking
-  a **green** one (or *Mark finished agents as seen*) posts the view, so the
-  studio's dot for the same conversation goes out, and stays out across restarts.
+- Clicking a red/amber/green tile does not change anything server side; middle-
+  clicking a **green** one (or *Mark finished agents as seen*) posts the view, so
+  the studio's dot for the same conversation goes out, and stays out across
+  restarts.
 - Opening a conversation in the studio posts the view too, so the panel's tile
   clears on its next poll. A green tile stays followed even after another
   conversation of the same project takes the newest slot (a suspended chat's
@@ -186,6 +192,28 @@ set in its own storage), so an applet-only rule could never match.
   studio closes that gap: it publishes the view for every row whose dot it is
   *not* lighting up, which backfills the marker and keeps the two in step.
 
+## Jumping to the studio
+
+A left click on a tile goes to **that** conversation in the
+[opencode project studio](https://github.com/mondalaci/opencode-projects-studio),
+not to whatever the studio had open. Two paths carry the session id, so the
+click works whether or not the studio is running:
+
+1. **A running studio answers on its loopback endpoint**:
+   `GET (or POST) http://127.0.0.1:45998/focus?session=<id>`. It raises its
+   window and opens the conversation - the same path a notification click takes.
+   The endpoint refuses anything that is not a session id, so it cannot be
+   pointed elsewhere.
+2. **A studio that is not running is started with the id in
+   `KPS_OPEN_SESSION`**. It appends the id to its URL as `?session=<id>` before
+   the first paint, so the window opens on the conversation.
+
+Both are settings (*Actions* → *Studio*): the endpoint, and the command that
+starts the studio (default `opencode-projects-studio-dev`, what the studio's own
+menu shortcut runs). A studio too old to know `/focus` simply has its window
+focused when the launch command runs again; the conversation is then one menu
+click away (*Open in studio* in a session's submenu).
+
 ## Settings
 
 | Page | Keys |
@@ -194,7 +222,7 @@ set in its own storage), so an applet-only rule could never match.
 | Servers | service file on/off + path, `/proc` scan on/off, additional servers |
 | Panel | show the project, show the subject, agents shown side by side (5), animate new/finished agents, the bar sweep and the screen-border alert, hide when idle |
 | Menu | session title length, show model, show directory, show cost/tokens, list idle servers |
-| Actions | session action: copy the session ID, run a command (`{id} {title} {project} {dir} {agent} {model} {status}`), or nothing |
+| Actions | studio endpoint and launch command; session action: copy the session ID, run a command (`{id} {title} {project} {dir} {agent} {model} {status}`), or nothing |
 
 There is no notification setting: the applet never shows desktop notifications.
 
@@ -208,6 +236,7 @@ opencode-agents@laci/     the applet (installed as one directory)
   lib/client.js           async HTTP client for the opencode v2 API
   lib/monitor.js          poll loop (with its watchdog), active/blocked sweep, per-server merge
   lib/state.js            the tile states, colours and their transitions (pure)
+  lib/studio.js           the /focus URL and launch argv for a tile's jump to the studio (pure)
   lib/format.js           tooltip/menu formatting (pure functions)
   lib/tiles.js            the tile row diff and width fit (pure)
   lib/easing.js           slide curves, the working bar sweep and the screen-frame geometry (pure)
