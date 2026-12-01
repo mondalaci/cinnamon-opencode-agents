@@ -105,6 +105,54 @@ function rawState(session) {
     return "idle";
 }
 
+// A transient project's conversations are plumbing, not work: the Sidekick
+// router lives in `project-router` and runs for a few seconds there before it
+// starts the real conversation elsewhere. The panel shows such a session while
+// it works and drops its finish by itself, instead of leaving a green tile the
+// user has to acknowledge for work they never do. `value` is the applet setting
+// (a comma-separated string) or an already-split list.
+function transientPatterns(value) {
+    let raw = Array.isArray(value) ? value : String(value || "").split(",");
+    let patterns = [];
+    for (let i = 0; i < raw.length; i++) {
+        let pattern = String(raw[i] || "").trim().toLowerCase();
+        if (pattern) {
+            patterns.push(pattern);
+        }
+    }
+    return patterns;
+}
+
+// Matched against the project's registered name and its directory's last
+// segment, either of which the tile names. Pure, so the test suite covers it.
+function isTransient(session, value) {
+    if (!session) {
+        return false;
+    }
+    let patterns = transientPatterns(value);
+    if (patterns.length === 0) {
+        return false;
+    }
+    let names = [];
+    if (session.project) {
+        names.push(String(session.project).toLowerCase());
+    }
+    if (session.directory) {
+        let parts = String(session.directory).split("/").filter(function (part) {
+            return part.length > 0;
+        });
+        if (parts.length) {
+            names.push(parts[parts.length - 1].toLowerCase());
+        }
+    }
+    for (let i = 0; i < patterns.length; i++) {
+        if (names.indexOf(patterns[i]) >= 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Folds the live sessions and the previous pass into the states the panel
 // shows.
 //

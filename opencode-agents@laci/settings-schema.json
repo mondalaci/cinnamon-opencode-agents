@@ -67,6 +67,7 @@
                 "tiles-max",
                 "animate-tiles",
                 "hide-when-idle",
+                "transient-projects",
                 "tiles-info"
             ]
         },
@@ -265,6 +266,12 @@
         "default": true,
         "description": "Animate new and finished agents",
         "tooltip": "A session that starts slides in from the left; one that leaves slides out. While an agent works, a thin bar sweeps along the top edge of its tile. When a tile turns red or green, a frame in that colour closes in from the screen border to the tile. Turn off for instant changes, a steady bar and no screen-border frame."
+    },
+    "transient-projects": {
+        "type": "entry",
+        "default": "project-router",
+        "description": "Transient projects",
+        "tooltip": "Comma-separated project or folder names whose conversations are plumbing rather than work. Their tile shows while the agent runs, and its finish is acknowledged automatically - the tile closes itself instead of leaving a green one. Sidekick's project router lives in project-router."
     },
     "tiles-info": {
         "type": "label",

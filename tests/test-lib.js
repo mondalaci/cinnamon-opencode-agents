@@ -181,6 +181,22 @@ function testState() {
     equal("state: a string that is not a colour comes back untouched",
         State.alpha("rgba(1,2,3,0.5)", 0.3), "rgba(1,2,3,0.5)");
 
+    // Transient projects: the router's own conversations are plumbing, so the
+    // panel closes their finish by itself. Matched on the registered project
+    // name or the directory's last segment, case-insensitively.
+    check("state: a transient project is recognised by name",
+        State.isTransient({ project: "project-router" }, "project-router") === true, "");
+    check("state: a transient project is recognised by directory",
+        State.isTransient({ directory: "/home/laci/projects/project-router" }, "project-router") === true, "");
+    check("state: a normal project is not transient",
+        State.isTransient({ project: "ufactory-server" }, "project-router") === false, "");
+    check("state: an empty setting makes nothing transient",
+        State.isTransient({ project: "project-router" }, "") === false, "");
+    check("state: the transient list is trimmed and case-insensitive",
+        State.isTransient({ project: "Project-Router" }, " other, project-router ") === true, "");
+    check("state: a transient setting also accepts a list",
+        State.isTransient({ project: "project-router" }, ["x", "project-router"]) === true, "");
+
     let running = [{ id: "a", status: "running" }];
     equal("state: a running session works", State.resolve({}, running, {}).a, "working");
     equal("state: a blocked session", State.resolve({}, [{ id: "a", status: "running", blocked: true }], {}).a, "blocked");
