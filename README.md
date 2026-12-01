@@ -277,8 +277,10 @@ on an OS-assigned `--port 0` port, one announced by a service file) and covers:
   that checks the poll timer - and itself - with
   `GLib.MainContext.default().find_source_by_id` and arms a fresh copy of
   whichever one is gone, so a lost source costs one late poll rather than the
-  loop. The applet checks the working bar's timer and every running cooldown the
-  same way on each poll (`_healTimers`). The menu is rebuilt only while it is
+  loop. The applet checks the working bar's timer and every running frame loop -
+  a slide, a cooldown, the screen-border alert - the same way on each poll
+  (`_healTimers`), landing the one that was lost on its final values. The menu is
+  rebuilt only while it is
   open, never on a closed one: creating and destroying a widget tree every two
   seconds was the garbage that the GC was sweeping when the timer went missing
   in the first place.
@@ -303,6 +305,13 @@ on an OS-assigned `--port 0` port, one announced by a service file) and covers:
   of installs), which would silently turn every `ease()` into a jump; driving the
   sweep here keeps it visible for anyone who asked for it, and the
   `animate-tiles` setting is the switch that matters.
+- A tile that leaves takes its width with it: the tiles after it follow left
+  while the leaving actor still holds the slot, and the offset is given back in
+  the same frame the actor is destroyed, so the row does not jump. Both moves are
+  **one** frame loop. They used to be one loop per actor, and the shift ended on
+  the leaving tile's own completion - when a sibling's last frame ran after that
+  reset, the tile kept its offset for good and sat over the clock. `Tiles.shifts`
+  works out how far each tile follows (pure, covered by the tests).
 - The screen-border alert is the same kind of frame loop. Its actor lives in
   `Main.uiGroup`, above the panel and every window, because it starts as the
   border of the whole monitor; it is non-reactive, so it never takes a click.

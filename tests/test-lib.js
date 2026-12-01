@@ -335,6 +335,21 @@ function testTiles() {
         Tiles.hold([Tiles.IDLE], [], markerFill, markerFilled).map(function (e) { return e.id; }).join(","), "");
     equal("tiles: nothing recorded for a filled marker", Object.keys(markerFilled).length, 0);
 
+    // A row that loses tiles: the ones after a removal move left by the width
+    // it frees, the ones before it stay, and a tile that is new does not move.
+    equal("shifts: nothing removed, nothing moves",
+        JSON.stringify(Tiles.shifts(["a", "b"], ["a", "b"], {})), "{}");
+    let middle = Tiles.shifts(["a", "b", "c"], ["a", "c"], { b: 100 });
+    equal("shifts: a tile before the removal stays", JSON.stringify(middle), JSON.stringify({ c: 100 }));
+    let afterOne = Tiles.shifts(["a", "b", "c"], ["b", "c"], { a: 100 });
+    equal("shifts: only the tiles after the removal move", Object.keys(afterOne).join(","), "b,c");
+    equal("shifts: they move by the freed width", afterOne.b + "," + afterOne.c, "100,100");
+    let afterTwo = Tiles.shifts(["a", "b", "c"], ["c"], { a: 100, b: 40 });
+    equal("shifts: freed widths add up", afterTwo.c, 140);
+    let withNew = Tiles.shifts(["a", "b"], ["b", "d"], { a: 30 });
+    equal("shifts: a new tile is not moved", JSON.stringify(withNew), JSON.stringify({ b: 30 }));
+    equal("shifts: an empty row", JSON.stringify(Tiles.shifts([], [], { a: 10 })), "{}");
+
     // width fitting: every tile keeps its natural width while there is room
     equal("widths: room to spare", Tiles.fitWidths([40, 60], 200).join(","), "40,60");
     equal("widths: exactly enough", Tiles.fitWidths([40, 60], 100).join(","), "40,60");

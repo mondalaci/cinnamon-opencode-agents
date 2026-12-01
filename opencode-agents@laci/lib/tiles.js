@@ -73,6 +73,35 @@ function hold(previous, entries, filled, held) {
     return result;
 }
 
+// How far each tile that stays in the row moves left when tiles leave it, so
+// the applet can slide the rest of the row after them while the leaving tiles
+// are still occupying their slots. `previous` is the row as drawn, `removed`
+// maps a leaving id to the width it frees (its own width plus the row spacing)
+// and `order` is the new row. A tile moves by everything that left before it;
+// one that was already ahead of every removal does not move at all. Pure, so
+// the test suite covers it directly.
+function shifts(previous, order, removed) {
+    let before = previous || [];
+    let gone = removed || {};
+    let stays = {};
+    for (let i = 0; i < (order || []).length; i++) {
+        stays[order[i]] = true;
+    }
+    let result = {};
+    let freed = 0;
+    for (let i = 0; i < before.length; i++) {
+        let id = before[i];
+        if (gone[id] !== undefined) {
+            freed += gone[id];
+            continue;
+        }
+        if (stays[id] && freed > 0) {
+            result[id] = freed;
+        }
+    }
+    return result;
+}
+
 // Reserved id for a session slot, or null when the id is a real session.
 function isMarker(id) {
     return id === IDLE || id === OVERFLOW;

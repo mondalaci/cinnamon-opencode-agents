@@ -158,7 +158,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
 
         this._model = null;
         this._monitor = null;
-        this._animations = [];    // frame timers of running tile animations
+        this._animations = [];    // { id, finish } of running frame loops
         this._tiles = {};         // session id (or marker id) -> tile actor
         this._tileIds = [];       // the row as currently drawn, left to right
         this._tilesAppearance = null;
@@ -410,9 +410,10 @@ class OpencodeAgentsApplet extends Applet.Applet {
         // the first render is not a transition: nothing to animate yet
         let animate = this.animateTiles && this._tilesRendered;
 
-        for (let i = 0; i < plan.removed.length; i++) {
-            this._removeTile(plan.removed[i], animate);
-        }
+        // The row as it was drawn, so the slide-out knows which tiles have to
+        // follow the ones that leave.
+        let previous = this._tileIds.slice();
+        let leaving = this._removeTiles(plan.removed, animate);
         for (let index = 0; index < plan.order.length; index++) {
             let id = plan.order[index];
             let actor = this._tiles[id];
@@ -429,6 +430,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
         }
         this._tileIds = plan.order.slice();
         this._resizeTiles(plan.order);
+        this._slideOut(previous, plan.order, leaving);
         // After the row is in place, so the tile the frame closes in on has an
         // allocation to be measured.
         this._alertTiles(entries, plan.order, animate);
@@ -969,8 +971,28 @@ class OpencodeAgentsApplet extends Applet.Applet {
         let started = GLib.get_monotonic_time() / 1000;
         let self = this;
         let id = 0;
+        let done = false;
         tile._ocCooling = true;
         fill.remove_clip();
+
+        // Leaves the tile plain and drops the hold on it without asking for a
+        // render: the end of the sweep calls _endCooling for that, and a timer
+        // the shell took away is settled by the render that noticed it.
+        let settle = function () {
+            if (done) {
+                return;
+            }
+            done = true;
+            self._forgetCooling(id, tile);
+            try {
+                self._clearFill(fill, tile);
+            } catch (e) {
+                // the actor is gone with the applet
+            }
+            if (tile._ocId) {
+                delete self._cooling[tile._ocId];
+            }
+        };
 
         let step = function () {
             let elapsed = GLib.get_monotonic_time() / 1000 - started;
@@ -987,29 +1009,13 @@ class OpencodeAgentsApplet extends Applet.Applet {
                 // The actor went away underneath us (applet removed, a rebuild),
                 // or a lib module is stale after a reload. Either way the fill
                 // must not be left stuck half swept.
-                self._forgetCooling(id, tile);
-                try {
-                    self._clearFill(fill, tile);
-                } catch (ignored) {
-                    // the actor is gone with the applet
-                }
+                settle();
                 self._log("fill cooldown stopped: " + e.message +
                     " (a change in lib/ needs a Cinnamon restart to load)");
-                // The actor may already be gone: drop the hold without asking for
-                // a render that would touch a destroyed tile. The next poll takes
-                // the row's stale entry out on its own.
-                if (tile._ocId) {
-                    delete self._cooling[tile._ocId];
-                }
                 return GLib.SOURCE_REMOVE;
             }
             if (elapsed >= duration) {
-                self._forgetCooling(id, tile);
-                try {
-                    self._clearFill(fill, tile);
-                } catch (e) {
-                    // the actor went away underneath us
-                }
+                settle();
                 self._endCooling(tile);
                 return GLib.SOURCE_REMOVE;
             }
@@ -1018,7 +1024,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
 
         id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, step);
         tile._ocCoolId = id;
-        this._animations.push(id);
+        this._trackAnimation(id, settle);
     }
 
     // Puts a tile back to its plain state after a fill ends or a sweep is cut
@@ -1057,10 +1063,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
     // Drops a cooldown's timer without touching the tile's paint, so a tile that
     // is leaving can finish its slide-out with its fill still on.
     _forgetCooling(id, tile) {
-        let index = this._animations.indexOf(id);
-        if (index >= 0) {
-            this._animations.splice(index, 1);
-        }
+        this._forgetAnimation(id);
         if (tile) {
             tile._ocCoolId = 0;
             tile._ocCooling = false;
@@ -1094,7 +1097,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
         tile._ocCooling = false;
         // The row's hold on the tile is not the timer's to drop: a cooldown that
         // is just starting calls this too, and the tile must stay in the row
-        // while the sweep runs. _endCooling, _removeTile and _paintTile release
+        // while the sweep runs. _endCooling, _removeTiles and _paintTile release
         // the hold at the points where the tile really stops retracting.
         if (!keepFill && tile._ocFill) {
             tile._ocFill.remove_clip();
@@ -1107,34 +1110,26 @@ class OpencodeAgentsApplet extends Applet.Applet {
     // can take the monitor's: a GSource whose callback GJS is asked to run during
     // a garbage-collection sweep is dropped, silently (see lib/monitor.js). Every
     // timer a render depends on is therefore checked here, once per poll: a lost
-    // bar timer is forgotten so _syncBar arms a new one, and a lost cooldown is
-    // finished outright, because the sweep it was drawing is not coming back and
-    // its fill would otherwise stay on (and keep the tile held) for good.
+    // bar timer is forgotten so _syncBar arms a new one, and a lost frame loop is
+    // landed outright - its last frame is never coming, and a tile left where
+    // that frame put it would sit off its slot, an alert frame on the screen and
+    // a fill half swept, for good.
     _healTimers() {
         if (this._barTimer && !this._timerAlive(this._barTimer)) {
             this._barTimer = 0;
         }
-        for (let id in this._cooling) {
-            let tile = this._tiles[id];
-            if (!tile) {
-                delete this._cooling[id];
-                continue;
+        let lost = [];
+        for (let i = 0; i < this._animations.length; i++) {
+            if (!this._timerAlive(this._animations[i].id)) {
+                lost.push(this._animations[i]);
             }
-            if (this._timerAlive(tile._ocCoolId)) {
-                continue;
-            }
-            let index = this._animations.indexOf(tile._ocCoolId);
-            if (index >= 0) {
-                this._animations.splice(index, 1);
-            }
-            delete this._cooling[id];
-            tile._ocCoolId = 0;
-            tile._ocCooling = false;
-            tile._ocFilled = false;
+        }
+        for (let i = 0; i < lost.length; i++) {
+            this._forgetAnimation(lost[i].id);
             try {
-                this._clearFill(tile._ocFill, tile);
+                lost[i].finish();
             } catch (e) {
-                // the tile went away underneath us
+                // the actor went away with the applet
             }
         }
     }
@@ -1285,81 +1280,152 @@ class OpencodeAgentsApplet extends Applet.Applet {
         });
     }
 
-    // Slides a tile out to the left, fading it out, then destroys it. The tiles
-    // to its right are pulled left by the same width for the duration, so the
-    // row does not jump when the actor finally disappears.
-    _removeTile(id, animate) {
-        let actor = this._tiles[id];
-        delete this._tiles[id];
-        delete this._cooling[id];
-        if (!actor) {
-            return;
-        }
-        // A tile leaving mid-cooldown keeps its fill: the slide-out is its own
-        // animation, and a fill snapping back would flash just before it goes.
-        this._stopCooling(actor, true);
-        if (!animate) {
-            actor.destroy();
-            return;
-        }
-        this._slideOut(actor, id);
-    }
-
-    _slideOut(actor, id) {
-        let index = this._tileIds.indexOf(id);
-        let width = actor.get_width() + this._tileSpacing();
-        let following = [];
-        if (index >= 0 && width > 0) {
-            for (let i = index + 1; i < this._tileIds.length; i++) {
-                let sibling = this._tiles[this._tileIds[i]];
-                if (!sibling) {
-                    continue;
-                }
-                following.push(sibling);
-                this._slide(sibling, {
-                    translationFrom: sibling.translation_x,
-                    translationTo: sibling.translation_x - width,
-                    opacityFrom: sibling.opacity,
-                    opacityTo: sibling.opacity,
-                    duration: OUT_ANIMATION_MS,
-                    curve: Easing.EASE_IN,
-                });
+    // Takes the tiles that left the row out of it, so the render can lay out
+    // what is left, and returns what the slide-out needs for the ones that
+    // animate away: the actor, the width it frees and where it started.
+    _removeTiles(ids, animate) {
+        let leaving = [];
+        for (let i = 0; i < ids.length; i++) {
+            let id = ids[i];
+            let actor = this._tiles[id];
+            delete this._tiles[id];
+            delete this._cooling[id];
+            if (!actor) {
+                continue;
             }
-        }
-
-        this._slide(actor, {
-            translationFrom: actor.translation_x,
-            translationTo: -this._slideDistance(),
-            opacityFrom: actor.opacity,
-            opacityTo: 0,
-            duration: OUT_ANIMATION_MS,
-            curve: Easing.EASE_IN,
-            onComplete: function () {
+            // A tile leaving mid-cooldown keeps its fill: the slide-out is its
+            // own animation, and a fill snapping back would flash just before
+            // it goes.
+            this._stopCooling(actor, true);
+            if (!animate) {
                 actor.destroy();
-                // the layout drops the freed slot in the same frame, so the
-                // shift can be given back without moving anything on screen
-                for (let i = 0; i < following.length; i++) {
-                    following[i].set_translation(0, 0, 0);
-                }
-            },
-        });
+                continue;
+            }
+            leaving.push({
+                id: id,
+                actor: actor,
+                width: actor.get_width() + this._tileSpacing(),
+                from: actor.translation_x,
+                opacity: actor.opacity,
+            });
+        }
+        return leaving;
     }
 
-    // Moves a tile right or left by taking the space back over several frames.
-    // Cinnamon skips Clutter easing when desktop animations are off, so the
-    // interpolation is done here.
+    // Slides the tiles that left this render out to the left, fading them, and
+    // pulls the tiles after them left by the width they free. Both moves are one
+    // frame loop, not one loop per tile: the shift used to end on the leaving
+    // tile's own completion, and a sibling whose last frame ran after that reset
+    // kept the offset for good - a tile left sitting over the clock.
+    _slideOut(previous, order, leaving) {
+        if (leaving.length === 0) {
+            return;
+        }
+
+        let widths = {};
+        for (let i = 0; i < leaving.length; i++) {
+            widths[leaving[i].id] = leaving[i].width;
+        }
+        let freed = Tiles.shifts(previous, order, widths);
+
+        let moves = [];
+        for (let i = 0; i < order.length; i++) {
+            let tile = this._tiles[order[i]];
+            if (!tile || !freed[order[i]]) {
+                continue;
+            }
+            moves.push({
+                actor: tile,
+                from: tile.translation_x,
+                to: tile.translation_x - freed[order[i]],
+            });
+        }
+
+        let self = this;
+        let started = GLib.get_monotonic_time() / 1000;
+        let id = 0;
+        let done = false;
+
+        let finish = function () {
+            if (done) {
+                return;
+            }
+            done = true;
+            self._forgetAnimation(id);
+            for (let i = 0; i < leaving.length; i++) {
+                try {
+                    leaving[i].actor.destroy();
+                } catch (e) {
+                    // the actor went away underneath us
+                }
+            }
+            // The layout has dropped the freed slots by now, so giving the
+            // offsets back moves nothing on screen.
+            for (let i = 0; i < moves.length; i++) {
+                try {
+                    moves[i].actor.set_translation(0, 0, 0);
+                } catch (e) {
+                    // the actor went away underneath us
+                }
+            }
+        };
+
+        let step = function () {
+            let elapsed = GLib.get_monotonic_time() / 1000 - started;
+            let p = Easing.progress(elapsed, OUT_ANIMATION_MS, Easing.EASE_IN);
+            try {
+                for (let i = 0; i < moves.length; i++) {
+                    moves[i].actor.set_translation(
+                        Easing.value(moves[i].from, moves[i].to, p), 0, 0);
+                }
+                for (let i = 0; i < leaving.length; i++) {
+                    let actor = leaving[i].actor;
+                    actor.set_translation(
+                        Easing.value(leaving[i].from, -self._slideDistance(), p), 0, 0);
+                    actor.set_opacity(Math.round(Easing.value(leaving[i].opacity, 0, p)));
+                }
+            } catch (e) {
+                finish();
+                return GLib.SOURCE_REMOVE;
+            }
+            if (elapsed >= OUT_ANIMATION_MS) {
+                finish();
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
+        };
+
+        id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, step);
+        this._trackAnimation(id, finish);
+    }
+
+    // Moves an actor over several frames, to the values it ends on. Cinnamon
+    // skips Clutter easing when desktop animations are off, so the interpolation
+    // is done here.
     _slide(actor, options) {
         let duration = Math.max(1, options.duration);
         let started = GLib.get_monotonic_time() / 1000;
         let self = this;
         let id = 0;
+        let done = false;
 
-        // keeps the timer registry honest, so removing the applet never tries to
-        // cancel a timeout that already finished
-        let forget = function () {
-            let index = self._animations.indexOf(id);
-            if (index >= 0) {
-                self._animations.splice(index, 1);
+        let apply = function (p) {
+            actor.set_translation(Easing.value(options.translationFrom, options.translationTo, p), 0, 0);
+            actor.set_opacity(Math.round(Easing.value(options.opacityFrom, options.opacityTo, p)));
+        };
+
+        // Lands the actor on its final values, whether the loop finished or the
+        // shell took its timer away.
+        let finish = function () {
+            if (done) {
+                return;
+            }
+            done = true;
+            self._forgetAnimation(id);
+            try {
+                apply(1);
+            } catch (e) {
+                // the actor went away underneath us (applet removed, rebuild)
             }
         };
 
@@ -1367,25 +1433,34 @@ class OpencodeAgentsApplet extends Applet.Applet {
             let elapsed = GLib.get_monotonic_time() / 1000 - started;
             let p = Easing.progress(elapsed, duration, options.curve);
             try {
-                actor.set_translation(Easing.value(options.translationFrom, options.translationTo, p), 0, 0);
-                actor.set_opacity(Math.round(Easing.value(options.opacityFrom, options.opacityTo, p)));
+                apply(p);
             } catch (e) {
-                // the actor went away underneath us (applet removed, rebuild)
-                forget();
+                finish();
                 return GLib.SOURCE_REMOVE;
             }
             if (elapsed >= duration) {
-                forget();
-                if (options.onComplete) {
-                    options.onComplete();
-                }
+                finish();
                 return GLib.SOURCE_REMOVE;
             }
             return GLib.SOURCE_CONTINUE;
         };
 
         id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, step);
-        this._animations.push(id);
+        this._trackAnimation(id, finish);
+    }
+
+    // A running frame loop and how to land it if the shell takes its timer away.
+    _trackAnimation(id, finish) {
+        this._animations.push({ id: id, finish: finish });
+    }
+
+    _forgetAnimation(id) {
+        for (let i = 0; i < this._animations.length; i++) {
+            if (this._animations[i].id === id) {
+                this._animations.splice(i, 1);
+                return;
+            }
+        }
     }
 
     _slideDistance() {
@@ -1430,10 +1505,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
         let id = 0;
 
         let finish = function () {
-            let index = self._animations.indexOf(id);
-            if (index >= 0) {
-                self._animations.splice(index, 1);
-            }
+            self._forgetAnimation(id);
             let at = self._frames.indexOf(frame);
             if (at >= 0) {
                 self._frames.splice(at, 1);
@@ -1499,7 +1571,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
             return;
         }
         id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, step);
-        this._animations.push(id);
+        this._trackAnimation(id, finish);
     }
 
     // The monitor whose rectangle holds the tile's centre, in stage pixels. The
@@ -1850,7 +1922,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
         }
         this._panelSignals = [];
         for (let i = 0; i < this._animations.length; i++) {
-            GLib.source_remove(this._animations[i]);
+            GLib.source_remove(this._animations[i].id);
         }
         this._animations = [];
         this._destroyFrames();
