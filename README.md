@@ -70,14 +70,14 @@ Fix the widget… Ask which file… Refactor the …
 - **Idle** - a dimmed robot icon, or nothing at all if you prefer
   (*Hide the panel icon when no agent is working*).
 - **Never any desktop notification** - the applet only draws in the panel. The
-  tooltip and the menu carry the details.
+  menu carries the details.
 
 Clicking a tile - including the thin border around it and the gap between two -
 opens that conversation. Right-clicking a tile, or left-clicking the idle icon
 or the `+N` marker, opens the menu: every server with its live sessions, each
 session with its project, agent, model, status and (optionally) cost, plus
 per-session actions (open in the studio, copy the session ID, mark as seen, run
-a command). Hovering shows a tooltip summary.
+a command).
 
 ## Install
 
@@ -233,14 +233,14 @@ There is no notification setting: the applet never shows desktop notifications.
 
 ```
 opencode-agents@laci/     the applet (installed as one directory)
-  applet.js               tile row, tooltip, menu, actions
+  applet.js               tile row, menu, actions
   lib/procfs.js           /proc helpers (cmdline, environ, listening sockets)
   lib/discovery.js        server discovery: service file, config, /proc scan
   lib/client.js           async HTTP client for the opencode v2 API
   lib/monitor.js          poll loop (with its watchdog), active/blocked sweep, per-server merge
   lib/state.js            the tile states, colours and their transitions (pure)
   lib/studio.js           the /focus URL and launch argv for a tile's jump to the studio (pure)
-  lib/format.js           tooltip/menu formatting (pure functions)
+  lib/format.js           menu formatting (pure functions)
   lib/tiles.js            the tile row diff and width fit (pure)
   lib/easing.js           slide curves, the working bar sweep and the screen-frame geometry (pure)
   lib/agenticon.js        resolves the idle icon path (pure, testable)
@@ -266,7 +266,7 @@ tests/run-tests.sh
 The suite starts three mock servers (one password-less, one that requires auth
 on an OS-assigned `--port 0` port, one announced by a service file) and covers:
 
-- panel/menu formatting helpers (titles, projects, durations, cost, tooltips)
+- panel/menu formatting helpers (titles, projects, durations, cost)
 - the tile states: the colours, the `blocked > working > done > idle`
   precedence, the "a session that just stopped is done" transition, a finish the
   monitor reports on the first poll, and acknowledgement

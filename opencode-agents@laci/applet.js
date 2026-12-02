@@ -255,7 +255,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this.settings.bind("tile-show-subject", "tileShowSubject", this._onAppearanceChanged);
         this.settings.bind("hide-when-idle", "hideWhenIdle", this._onAppearanceChanged);
         this.settings.bind("animate-tiles", "animateTiles", this._onAppearanceChanged);
-        this.settings.bind("tooltip-lines", "tooltipLines", this._onAppearanceChanged);
 
         this.settings.bind("menu-title-length", "menuTitleLength", this._onAppearanceChanged);
         this.settings.bind("menu-show-model", "menuShowModel", this._onAppearanceChanged);
@@ -368,10 +367,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
     // ---- panel ---------------------------------------------------------
 
     _applyModel(model) {
-        this.set_applet_tooltip(Format.tooltipText(model, {
-            maxLines: this.tooltipLines,
-            showDirectory: true,
-        }));
         this._renderTiles(model);
         this._renderMenu(model);
     }

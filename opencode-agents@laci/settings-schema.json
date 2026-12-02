@@ -54,8 +54,7 @@
             "type": "page",
             "title": "Panel",
             "sections": [
-                "section-tiles",
-                "section-tooltip"
+                "section-tiles"
             ]
         },
         "section-tiles": {
@@ -69,13 +68,6 @@
                 "hide-when-idle",
                 "transient-projects",
                 "tiles-info"
-            ]
-        },
-        "section-tooltip": {
-            "type": "section",
-            "title": "Tooltip",
-            "keys": [
-                "tooltip-lines"
             ]
         },
         "page-menu": {
@@ -186,15 +178,6 @@
     "extra-servers-info": {
         "type": "label",
         "description": "Useful for a server on another machine or one whose port is fixed in a script."
-    },
-    "tooltip-lines": {
-        "type": "spinbutton",
-        "default": 6,
-        "min": 0,
-        "max": 20,
-        "step": 1,
-        "units": "sessions",
-        "description": "Sessions listed in the tooltip"
     },
     "menu-title-length": {
         "type": "spinbutton",

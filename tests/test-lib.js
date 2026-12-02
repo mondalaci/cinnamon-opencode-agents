@@ -139,22 +139,6 @@ function testFormat() {
     equal("format: server summary of none", Format.serverSummary({ servers: [] }), "no opencode server found");
     equal("format: session menu label", Format.sessionMenuLabel({ title: "Fix the widget", agent: "build", model: "a/b/c" }, { showModel: true }),
         "Fix the widget  (build \u00b7 c)");
-
-    let model = {
-        active: 2, blocked: 1, working: 1,
-        servers: [{ id: "127.0.0.1:1", ok: true }],
-        sessions: [
-            { title: "Fix the widget", project: "example", blocked: false, status: "running", directory: "/home/user/projects/example" },
-            { title: "Pick a colour", project: "example", blocked: true, blockedReason: "question", blockedDetail: "Red or blue?" },
-        ],
-        errors: [],
-    };
-    let tooltip = Format.tooltipText(model, { maxLines: 5 });
-    check("format: tooltip mentions counts", tooltip.indexOf("2 active (1 blocked, 1 working)") >= 0, tooltip);
-    check("format: tooltip lists the session", tooltip.indexOf("Fix the widget") >= 0, tooltip);
-    check("format: tooltip shows the project", tooltip.indexOf("example") >= 0, tooltip);
-    check("format: tooltip shows the question", tooltip.indexOf("waiting for an answer: Red or blue?") >= 0, tooltip);
-    check("format: tooltip names the applet", tooltip.indexOf("OpenCode Agents") >= 0, tooltip);
 }
 
 // ---------------------------------------------------------------- studio

@@ -52,8 +52,8 @@ async function mapLimit(items, limit, worker) {
     return results;
 }
 
-// "permission: bash" - the short reason a session is blocked, for the tile's
-// tooltip and the menu. A question is just a question.
+// "permission: bash" - the short reason a session is blocked, for the menu.
+// A question is just a question.
 function blockedReason(entry) {
     if (entry.kind === "question") {
         return "question";
