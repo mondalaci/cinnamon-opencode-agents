@@ -182,3 +182,34 @@ function entryFor(id, entries) {
     }
     return null;
 }
+
+// The session tile a press on the applet's own border belongs to, or null.
+//
+// The tile row leaves a few pixels of themed padding around itself and a small
+// gap between two tiles. A click there is meant for a tile, so the closest one
+// takes it - on either side of the row, and either side of a gap. A marker (the
+// idle icon, the +N count) frames no conversation, though: a press that is
+// closest to one belongs to the applet and opens the menu, the marker's own
+// border included. A press on a session tile answers with that tile, although
+// the tile's own handler should have claimed it before the applet sees it.
+//
+// rects: [{ id, x, y, width, height, marker }] in stage coordinates
+// point: [x, y] in the same coordinates (the press's)
+function atBorder(rects, point) {
+    let list = rects || [];
+    let x = point ? point[0] : 0;
+    let y = point ? point[1] : 0;
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (let i = 0; i < list.length; i++) {
+        let rect = list[i];
+        let dx = Math.max(rect.x - x, 0, x - (rect.x + rect.width));
+        let dy = Math.max(rect.y - y, 0, y - (rect.y + rect.height));
+        let distance = dx * dx + dy * dy;
+        if (distance < nearestDistance) {
+            nearest = rect;
+            nearestDistance = distance;
+        }
+    }
+    return nearest && !nearest.marker ? nearest.id : null;
+}

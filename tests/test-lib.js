@@ -394,6 +394,32 @@ function testTiles() {
     equal("widths: no tiles", Tiles.fitWidths([], 100).length, 0);
     equal("widths: zero budget", Tiles.fitWidths([40, 60], 0).join(","), "0,0");
     equal("widths: never negative", Tiles.fitWidths([40], -10).join(","), "0");
+
+    // A press on the applet's border belongs to the tile it frames: the themed
+    // padding around the row and the gap between two tiles are a few pixels that
+    // read as the tiles' own border, so the closest tile takes the click.
+    let row = [
+        { id: "ses_a", x: 100, y: 10, width: 80, height: 30, marker: false },
+        { id: "ses_b", x: 190, y: 10, width: 80, height: 30, marker: false },
+    ];
+    equal("border: the padding left of the row", Tiles.atBorder(row, [96, 20]), "ses_a");
+    equal("border: the padding right of the row", Tiles.atBorder(row, [274, 20]), "ses_b");
+    equal("border: the gap picks the nearer tile", Tiles.atBorder(row, [183, 20]), "ses_a");
+    equal("border: the gap picks the nearer tile on the other side", Tiles.atBorder(row, [187, 20]), "ses_b");
+    equal("border: a press on a tile answers with it", Tiles.atBorder(row, [120, 20]), "ses_a");
+    equal("border: a press above the row still finds one", Tiles.atBorder(row, [120, 4]), "ses_a");
+    equal("border: an empty row", Tiles.atBorder([], [10, 10]), null);
+    // A marker is not a conversation's border: a press closest to one - on it
+    // or on the padding beside it - keeps the applet menu, even with a session
+    // tile right next to it.
+    let markers = [
+        { id: Tiles.IDLE, x: 100, y: 10, width: 20, height: 30, marker: true },
+        { id: "ses_a", x: 130, y: 10, width: 80, height: 30, marker: false },
+    ];
+    equal("border: a press on a marker keeps the press", Tiles.atBorder(markers, [110, 20]), null);
+    equal("border: a marker's own border keeps the press", Tiles.atBorder(markers, [124, 20]), null);
+    equal("border: the session tile beside a marker still takes its side", Tiles.atBorder(markers, [127, 20]), "ses_a");
+    equal("border: only markers take no press", Tiles.atBorder([markers[0]], [200, 20]), null);
 }
 
 // ----------------------------------------------------------------- easing

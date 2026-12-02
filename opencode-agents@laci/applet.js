@@ -1951,7 +1951,49 @@ class OpencodeAgentsApplet extends Applet.Applet {
 
     // ---- applet entry points -------------------------------------------
 
-    on_applet_clicked() {
+    // The tile a press on the applet's own border belongs to. The border is the
+    // themed padding around the row and the few pixels between two tiles: the
+    // row is everything the applet draws, so a click there reads as a click on
+    // the tile it frames instead of on the applet. The nearest session tile
+    // takes it, whichever side of the row the press landed on; the idle icon
+    // and the +N marker frame no conversation, so a press on either one still
+    // means the menu. A press on a session tile never gets here - the tile's own
+    // handler has already claimed it. lib/tiles.js does the choosing, since it
+    // is only geometry.
+    _borderTile(event) {
+        if (!event || !event.get_coords) {
+            return null;
+        }
+        let ids = this._tileIds || [];
+        let rects = [];
+        for (let i = 0; i < ids.length; i++) {
+            let id = ids[i];
+            let tile = this._tiles[id];
+            if (!tile) {
+                continue;
+            }
+            let [x, y] = tile.get_transformed_position();
+            rects.push({
+                id: id,
+                x: x,
+                y: y,
+                width: tile.get_width(),
+                height: tile.get_height(),
+                marker: Tiles.isMarker(id),
+            });
+        }
+        return Tiles.atBorder(rects, event.get_coords());
+    }
+
+    on_applet_clicked(event) {
+        // The border is part of the tile it surrounds, so it opens the same
+        // conversation. Only a press that frames no conversation (the idle
+        // icon, the overflow marker) falls through to the menu.
+        let id = this._borderTile(event);
+        if (id) {
+            this._openStudio(id);
+            return;
+        }
         this.menu.toggle();
     }
 

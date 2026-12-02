@@ -72,10 +72,12 @@ Fix the widget… Ask which file… Refactor the …
 - **Never any desktop notification** - the applet only draws in the panel. The
   tooltip and the menu carry the details.
 
-Clicking the applet (outside its tiles) opens the menu: every server with its
-live sessions, each session with its project, agent, model, status and
-(optionally) cost, plus per-session actions (open in the studio, copy the session
-ID, mark as seen, run a command). Hovering shows a tooltip summary.
+Clicking a tile - including the thin border around it and the gap between two -
+opens that conversation. Right-clicking a tile, or left-clicking the idle icon
+or the `+N` marker, opens the menu: every server with its live sessions, each
+session with its project, agent, model, status and (optionally) cost, plus
+per-session actions (open in the studio, copy the session ID, mark as seen, run
+a command). Hovering shows a tooltip summary.
 
 ## Install
 
@@ -194,7 +196,8 @@ set in its own storage), so an applet-only rule could never match.
 
 ## Jumping to the studio
 
-A left click on a tile goes to **that** conversation in the
+A left click on a tile - or on the thin border around it - goes to **that**
+conversation in the
 [opencode project studio](https://github.com/mondalaci/opencode-projects-studio),
 not to whatever the studio had open. Two paths carry the session id, so the
 click works whether or not the studio is running:
