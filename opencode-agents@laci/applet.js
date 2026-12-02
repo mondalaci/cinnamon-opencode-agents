@@ -19,6 +19,11 @@
 // conversation in the opencode project studio (see lib/studio.js), the middle
 // button dismisses a green tile, and the right button opens the menu.
 //
+// The same row can be reached from the keyboard: a configured shortcut focuses
+// it, numbers appear over the tiles, a digit opens that conversation, the
+// shortcut again opens the first green one, and Escape lets go. See lib/focus.js
+// for the numbering and the choosing.
+//
 // The menu has the details (project, agent, model, status, cost) and the
 // per-session actions. See lib/state.js for the tile states and lib/monitor.js
 // for the polling.
@@ -28,6 +33,7 @@ const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const Main = imports.ui.main;
+const Meta = imports.gi.Meta;
 const Pango = imports.gi.Pango;
 const PopupMenu = imports.ui.popupMenu;
 const Settings = imports.ui.settings;
@@ -45,6 +51,7 @@ const Format = imports.lib.format;
 const AgentIcon = imports.lib.agenticon;
 const State = imports.lib.state;
 const Tiles = imports.lib.tiles;
+const Focus = imports.lib.focus;
 const Studio = imports.lib.studio;
 const Easing = imports.lib.easing;
 const Client = imports.lib.client;
@@ -55,6 +62,8 @@ const SETTINGS_ICON = "preferences-system-symbolic";
 const SEEN_ICON = "object-select-symbolic";
 const STUDIO_ICON = "window-new-symbolic";
 const OVERFLOW_STYLE = "opencode-agents-tile-overflow";
+const FOCUSED_STYLE = "opencode-agents-applet-focused";
+const CONTENT_FOCUSED_STYLE = "opencode-agents-tile-content-focused";
 const BAR_STYLE = "opencode-agents-bar";
 const BAR_TRACK_STYLE = "opencode-agents-bar-track";
 const FILL_STYLE = "opencode-agents-tile-fill";
@@ -66,6 +75,11 @@ const OUT_ANIMATION_MS = 200;
 const COOL_MS = 6000;
 const FRAME_MS = 16;
 const IDLE_ICON_SIZE = 20;
+// The idle icon's answer when the focus shortcut finds nothing to focus: a short
+// square blink in the blocked red. Each stretch is this long, and it blinks this
+// many times, so the key is answered without turning into an alarm.
+const IDLE_BLINK_MS = 130;
+const IDLE_BLINKS = 3;
 // The working bar is a thin band along the tile's top edge, coloured in the
 // state's amber. It is drawn over the tile instead of taking a row of its own,
 // so it never costs the two text lines any height. It is meant to be felt, not
@@ -176,6 +190,9 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this._alerted = {};       // session id -> the fill last announced on screen
         this._frames = [];        // screen-border alert actors still animating
         this._barTimer = 0;
+        this._idleBlinkId = 0;    // the idle icon's "nothing to focus" blink
+        this._focused = false;    // the row holds the keyboard, numbers are up
+        this._focusSignals = [];  // stage signals watched while focused
         this._resizeQueued = false;
         this._resizeIdle = 0;
         this._menuDirty = true;   // the popup is rebuilt the next time it opens
@@ -267,6 +284,10 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this.settings.bind("studio-endpoint", "studioEndpoint", null);
         this.settings.bind("studio-command", "studioCommand", null);
         this.settings.bind("transient-projects", "transientProjects", this._onTransientProjectsChanged);
+        this.settings.bind("focus-shortcut", "focusShortcut", this._onFocusShortcutChanged);
+        // A binding only calls back on a change, so the shortcut that was already
+        // configured when the applet loaded has to be registered here.
+        this._onFocusShortcutChanged();
     }
 
     _onMonitorSettingsChanged() {
@@ -432,6 +453,14 @@ class OpencodeAgentsApplet extends Applet.Applet {
             this._tilesBox.set_child_at_index(actor, index);
         }
         this._tileIds = plan.order.slice();
+        if (this._focused && this._sessionRow().length === 0) {
+            // The last tile left: there is nothing left to number, so the row
+            // lets go of the keyboard instead of holding it for an empty row.
+            this._unfocus();
+        }
+        // The numbers go on before the row is fitted: a numbered tile keeps its
+        // badge's width free at the right edge, and the fit has to know that.
+        this._paintNumbers();
         this._resizeTiles(plan.order);
         this._slideOut(previous, plan.order, leaving);
         // After the row is in place, so the tile the frame closes in on has an
@@ -703,6 +732,32 @@ class OpencodeAgentsApplet extends Applet.Applet {
         tile._ocFilled = false;
         tile._ocCooling = false;
         tile._ocCoolId = 0;
+        tile._ocFocused = false;
+
+        // The keyboard-focus number, drawn over the tile's top-right corner while
+        // the row holds the keyboard. The layer spans the tile and a spacer takes
+        // the slack, so the badge sits at the right edge without the number ever
+        // widening the tile; the text is left-aligned, so the corner is usually
+        // free. It is light digits on a dark chip, so it reads over the panel, a
+        // red block and a green finish alike.
+        let badgeLayer = new St.BoxLayout({
+            style_class: "opencode-agents-tile-badge-layer",
+            reactive: false,
+        });
+        badgeLayer.set_x_align(Clutter.ActorAlign.FILL);
+        badgeLayer.set_y_align(Clutter.ActorAlign.FILL);
+        badgeLayer.set_x_expand(true);
+        badgeLayer.set_y_expand(true);
+        let badgeSpacer = new St.Widget({ reactive: false });
+        badgeSpacer.set_x_expand(true);
+        badgeLayer.add_child(badgeSpacer);
+        let badge = new St.Label({ text: "", style_class: "opencode-agents-tile-badge" });
+        badge.set_y_align(Clutter.ActorAlign.START);
+        badgeLayer.add_child(badge);
+        badgeLayer.visible = false;
+        tile.add_child(badgeLayer);
+        tile._ocBadgeLayer = badgeLayer;
+        tile._ocBadge = badge;
 
         // The mouse is the whole interaction, and it reads like the
         // notification a tile is: the left button opens the conversation in the
@@ -714,10 +769,12 @@ class OpencodeAgentsApplet extends Applet.Applet {
         tile.connect("button-press-event", (actor, event) => {
             let button = event.get_button();
             if (button === 1) {
+                this._unfocus();
                 this._openStudio(id);
             } else if (button === 2) {
                 this._acknowledge(id);
             } else if (button === 3) {
+                this._unfocus();
                 this.menu.open();
             } else {
                 return false;
@@ -1684,6 +1741,8 @@ class OpencodeAgentsApplet extends Applet.Applet {
 
         this.menu.connect("open-state-changed", (menu, isOpen) => {
             if (isOpen) {
+                // The menu takes the keyboard for itself, so the row lets go.
+                this._unfocus();
                 // A closed menu was only marked dirty by the polls; this is the
                 // one rebuild that matters, then the poll keeps it current.
                 if (this._menuDirty) {
@@ -1694,6 +1753,16 @@ class OpencodeAgentsApplet extends Applet.Applet {
                 }
             }
         });
+
+        // The panel's own context menu (the one with Configure and Remove) holds
+        // the keyboard the same way, so the row lets go of it too.
+        if (this._applet_context_menu) {
+            this._applet_context_menu.connect("open-state-changed", (menu, isOpen) => {
+                if (isOpen) {
+                    this._unfocus();
+                }
+            });
+        }
     }
 
     _infoLabel(model) {
@@ -1944,6 +2013,322 @@ class OpencodeAgentsApplet extends Applet.Applet {
         return String(template).replace(/\{(\w+)\}/g, (match, key) => (values[key] === undefined ? match : values[key]));
     }
 
+    // ---- keyboard focus ------------------------------------------------
+
+    // The shortcut is a per-instance xlet hotkey, so an applet on each panel can
+    // carry its own key. An empty setting simply unbinds the one there was.
+    _onFocusShortcutChanged() {
+        Main.keybindingManager.addXletHotKey(this, "focus-shortcut", this.focusShortcut,
+            () => this._toggleFocus());
+    }
+
+    // Not focused, the shortcut takes the keyboard; focused, it opens the first
+    // green tile - the finish nobody has read yet.
+    _toggleFocus() {
+        if (this._focused) {
+            this._focusFirstDone();
+            return;
+        }
+        this._focus();
+    }
+
+    // Focus mode is a modal grab on the applet's own actor, the way a popup menu
+    // holds the keyboard: without it the shell never sees a key press at all.
+    // The row has to have something to choose from, so an empty row (the idle
+    // icon) stays unfocused instead of putting up a grab for nothing.
+    _focus() {
+        if (this._focused) {
+            return true;
+        }
+        if (this._sessionRow().length === 0) {
+            // Nothing to focus: the idle icon blinks red, so the shortcut is
+            // answered instead of doing nothing at all.
+            this._blinkIdle();
+            return false;
+        }
+        if (this.menu && this.menu.isOpen) {
+            this.menu.close();
+        }
+        if (!Main.pushModal(this.actor)) {
+            this._error("cannot take the keyboard", null);
+            return false;
+        }
+        this._focused = true;
+        this.actor.add_style_class_name(FOCUSED_STYLE);
+        // The grab hands every event to the stage first, so this one handler
+        // sees the digits, Escape and a click that leaves the row - whatever
+        // actor happens to hold the key focus.
+        this._focusSignals.push(global.stage.connect("captured-event",
+            (actor, event) => this._onFocusEvent(event)));
+        this._paintNumbers();
+        // The badges take their room out of the text, so the row is fitted
+        // again with them up.
+        this._resizeTiles(this._tileIds);
+        return true;
+    }
+
+    // Leaves focus mode and puts the row back the way it looks at rest. Safe to
+    // call at any time: it is the one place that pops the grab.
+    _unfocus() {
+        if (!this._focused) {
+            return;
+        }
+        this._focused = false;
+        for (let i = 0; i < this._focusSignals.length; i++) {
+            try {
+                global.stage.disconnect(this._focusSignals[i]);
+            } catch (e) {
+                // the stage is going away with the session
+            }
+        }
+        this._focusSignals = [];
+        this.actor.remove_style_class_name(FOCUSED_STYLE);
+        this._paintNumbers();
+        // The room the badges held goes back to the text.
+        this._resizeTiles(this._tileIds);
+        try {
+            Main.popModal(this.actor);
+        } catch (e) {
+            // the grab was already released with the actor
+        }
+    }
+
+    _onFocusEvent(event) {
+        if (!this._focused) {
+            return false;
+        }
+        let type = event.type();
+        if (type === Clutter.EventType.KEY_PRESS) {
+            return this._onFocusKey(event);
+        }
+        if (type === Clutter.EventType.BUTTON_PRESS) {
+            // A press on the row itself belongs to the row - a tile opens, the
+            // border opens the menu - and those handlers let go of the mode. A
+            // press anywhere else leaves the mode and is swallowed, exactly as
+            // the click that closes a popup menu is.
+            if (this._eventOnApplet(event)) {
+                return false;
+            }
+            this._unfocus();
+            return true;
+        }
+        return false;
+    }
+
+    _onFocusKey(event) {
+        // The on-screen keyboard's own presses are not the row's to take.
+        if (Main.virtualKeyboardManager &&
+            Main.virtualKeyboardManager.shouldTakeEvent(event)) {
+            return false;
+        }
+        let symbol = event.get_key_symbol();
+        if (symbol === Clutter.KEY_Escape) {
+            this._unfocus();
+            return true;
+        }
+        // A key that is a registered shortcut belongs to its binding, which has
+        // already run by the time the press gets here - the compositor fires
+        // bindings during a grab too. Without this, a shortcut that happens to
+        // be a digit would pick a tile as well as do its own job.
+        if (this._isBoundKey(event)) {
+            return false;
+        }
+        let number = Focus.numberFromSymbol(symbol);
+        if (number >= 0) {
+            this._chooseNumber(number);
+            return true;
+        }
+        return false;
+    }
+
+    // Whether a key press is claimed by a registered keybinding. An event whose
+    // state cannot be read is not claimed, so the key keeps its own meaning.
+    _isBoundKey(event) {
+        try {
+            let action = global.display.get_keybinding_action(event.get_key_code(),
+                Cinnamon.get_event_state(event));
+            return action === Meta.KeyBindingAction.CUSTOM;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _eventOnApplet(event) {
+        let source = event.get_source ? event.get_source() : null;
+        return !!(source && this.actor && (source === this.actor || this.actor.contains(source)));
+    }
+
+    // A digit opens the tile it numbers, in the studio, and the mode is over: the
+    // studio is where the user goes next.
+    _chooseNumber(number) {
+        let id = Focus.idForNumber(this._tileIds, number);
+        if (!id) {
+            return;
+        }
+        this._unfocus();
+        this._openStudio(id);
+    }
+
+    // The shortcut pressed while focused: the first green tile on screen. When
+    // the row has no finish to show nothing happens and the mode stays - there
+    // are still numbers to pick and an Escape to make.
+    _focusFirstDone() {
+        let id = Focus.firstInState(this._tileIds, this._entries(), "done");
+        if (!id) {
+            return;
+        }
+        this._unfocus();
+        this._openStudio(id);
+    }
+
+    // The row's session tiles, left to right: what the numbers are drawn on.
+    _sessionRow() {
+        return Focus.rowIds(this._tileIds || []);
+    }
+
+    // Draws the ascending number over every session tile, or takes the numbers
+    // away. The numbers follow the row, not the sessions: a digit is a way to
+    // pick a tile where it is now, so a poll that adds, drops or reorders one
+    // renumbers the row. A numbered tile also keeps the badge's width free at
+    // its right edge, so the number sits beside the text instead of on the last
+    // letters of a full line; the row is fitted again with that room taken out.
+    _paintNumbers() {
+        let numbers = {};
+        if (this._focused) {
+            let ids = this._sessionRow();
+            for (let i = 0; i < ids.length; i++) {
+                let number = Focus.numberForIndex(i);
+                if (number) {
+                    numbers[ids[i]] = number;
+                }
+            }
+        }
+        for (let id in this._tiles) {
+            let tile = this._tiles[id];
+            if (!tile || !tile._ocBadgeLayer) {
+                continue;
+            }
+            let number = numbers[id];
+            if (tile._ocFocused !== !!number) {
+                tile._ocFocused = !!number;
+                this._setFocusPadding(tile, !!number);
+            }
+            if (number) {
+                let text = String(number);
+                if (tile._ocBadge.get_text() !== text) {
+                    tile._ocBadge.set_text(text);
+                }
+                tile._ocBadgeLayer.visible = true;
+            } else if (tile._ocBadgeLayer.visible) {
+                tile._ocBadgeLayer.visible = false;
+            }
+        }
+    }
+
+    // Keeps the badge's width free at the tile's right edge, in both text layers
+    // at once: the two copies of a line have to be inset by the same amount, or
+    // the fill's edge would meet them at different points.
+    _setFocusPadding(tile, on) {
+        let rows = [tile._ocTextRow, tile._ocInkRow];
+        for (let i = 0; i < rows.length; i++) {
+            if (!rows[i]) {
+                continue;
+            }
+            if (on) {
+                rows[i].add_style_class_name(CONTENT_FOCUSED_STYLE);
+            } else {
+                rows[i].remove_style_class_name(CONTENT_FOCUSED_STYLE);
+            }
+        }
+    }
+
+    // The shortcut with nothing to focus: the row has no conversation to number,
+    // so the idle icon answers instead - a short blink of its background in the
+    // blocked red, the colour a tile that waits for a human wears. It borrows the
+    // panel's own vocabulary rather than inventing an alarm, and like everything
+    // else here it raises no notification. With the icon hidden there is nothing
+    // to blink, and the press stays silent.
+    _blinkIdle() {
+        let tile = this._tiles[Tiles.IDLE];
+        if (!tile || !this._tilesBox.visible) {
+            return;
+        }
+        this._stopIdleBlink();
+        let colour = State.color("blocked");
+        let total = IDLE_BLINK_MS * 2 * IDLE_BLINKS;
+        let started = GLib.get_monotonic_time() / 1000;
+        let self = this;
+        let id = 0;
+        let done = false;
+
+        let clear = function () {
+            try {
+                tile.set_style(null);
+            } catch (e) {
+                // the idle tile went away with the row
+            }
+        };
+
+        let finish = function () {
+            if (done) {
+                return;
+            }
+            done = true;
+            self._forgetAnimation(id);
+            self._idleBlinkId = 0;
+            clear();
+        };
+
+        let step = function () {
+            let elapsed = GLib.get_monotonic_time() / 1000 - started;
+            if (elapsed >= total) {
+                finish();
+                return GLib.SOURCE_REMOVE;
+            }
+            // The first stretch is the lit one, so the press answers at once.
+            let on = Math.floor(elapsed / IDLE_BLINK_MS) % 2 === 0;
+            try {
+                tile.set_style(on ?
+                    "background-color: " + State.alpha(colour, 0.9) + "; border-radius: 5px;" : "");
+            } catch (e) {
+                // the tile left the row mid-blink; nothing is left to light
+                finish();
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
+        };
+
+        id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, step);
+        this._idleBlinkId = id;
+        this._trackAnimation(id, finish);
+        step();
+    }
+
+    // Stops a blink in progress and leaves the icon plain. The timer is forgotten
+    // before it is removed, so its finish does not run on a tile that is already
+    // clean.
+    _stopIdleBlink() {
+        if (!this._idleBlinkId) {
+            return;
+        }
+        let id = this._idleBlinkId;
+        this._idleBlinkId = 0;
+        this._forgetAnimation(id);
+        try {
+            GLib.source_remove(id);
+        } catch (e) {
+            // the timer already fired
+        }
+        let tile = this._tiles[Tiles.IDLE];
+        if (tile) {
+            try {
+                tile.set_style(null);
+            } catch (e) {
+                // the tile is gone with the row
+            }
+        }
+    }
+
     // ---- applet entry points -------------------------------------------
 
     // The tile a press on the applet's own border belongs to. The border is the
@@ -1981,6 +2366,9 @@ class OpencodeAgentsApplet extends Applet.Applet {
     }
 
     on_applet_clicked(event) {
+        // A click is the mouse taking over; the row's keyboard mode ends before
+        // the press does what it would have done anyway.
+        this._unfocus();
         // The border is part of the tile it surrounds, so it opens the same
         // conversation. Only a press that frames no conversation (the idle
         // icon, the overflow marker) falls through to the menu.
@@ -1999,6 +2387,9 @@ class OpencodeAgentsApplet extends Applet.Applet {
     }
 
     on_applet_removed_from_panel() {
+        this._unfocus();
+        this._stopIdleBlink();
+        Main.keybindingManager.removeXletHotKey(this, "focus-shortcut");
         if (this._resizeIdle) {
             GLib.source_remove(this._resizeIdle);
             this._resizeIdle = 0;

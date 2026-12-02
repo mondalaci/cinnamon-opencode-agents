@@ -54,7 +54,8 @@
             "type": "page",
             "title": "Panel",
             "sections": [
-                "section-tiles"
+                "section-tiles",
+                "section-keyboard"
             ]
         },
         "section-tiles": {
@@ -68,6 +69,14 @@
                 "hide-when-idle",
                 "transient-projects",
                 "tiles-info"
+            ]
+        },
+        "section-keyboard": {
+            "type": "section",
+            "title": "Keyboard focus",
+            "keys": [
+                "focus-shortcut",
+                "focus-info"
             ]
         },
         "page-menu": {
@@ -286,5 +295,15 @@
     "tiles-info": {
         "type": "label",
         "description": "Every agent gets a tile: the project over the conversation subject, with a thin amber bar along its top edge that sweeps while the agent works. The colours follow the opencode project studio: a blocked tile (the agent waits for you) fills red, an unread finish fills green, and a working one keeps the panel background. Left click opens the conversation in the studio, middle click dismisses a green tile, right click opens the menu. The applet never shows desktop notifications."
+    },
+    "focus-shortcut": {
+        "type": "keybinding",
+        "default": "",
+        "description": "Focus the agent tiles",
+        "tooltip": "Takes the keyboard and numbers the tiles, so a conversation can be opened without the mouse. Press it again to open the first green (finished, unread) conversation; Escape leaves."
+    },
+    "focus-info": {
+        "type": "label",
+        "description": "While the tiles are focused, 1 to 9 open the conversation of the tile they number in the studio, Escape lets go, and a click anywhere else lets go too. A tile past the ninth carries no number, because a digit has to mean one tile. When there is no tile to focus, the idle icon blinks red."
     }
 }

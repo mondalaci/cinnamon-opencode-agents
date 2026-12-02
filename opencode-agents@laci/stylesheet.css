@@ -29,6 +29,14 @@
     padding: 0px 5px;
 }
 
+/* A numbered tile keeps the badge's width free at its right edge: 5px of the
+   content's own padding plus 16px for the number and the margin around it. Both
+   text layers carry this, so the dark and bright copies stay aligned and the
+   fill's edge meets them at the same point. */
+.opencode-agents-tile-content-focused {
+    padding: 0px 21px 0px 5px;
+}
+
 /* The working bar's two layers span the whole tile and are clipped to the band
    by the applet, which also sets their colour (it is the state's), so there is
    nothing to size here. */
@@ -85,6 +93,34 @@
 
 .opencode-agents-tile-idle {
     opacity: 0.55;
+}
+
+/* Keyboard focus. The applet's own actor carries the ring while the row holds
+   the keyboard; an inset shadow marks it without adding a border, which would
+   take a pixel from every tile in the row. */
+.opencode-agents-applet-focused {
+    background-color: rgba(88, 166, 255, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(88, 166, 255, 0.9);
+    border-radius: 4px;
+}
+
+/* The number over a focused tile: an overlay that spans the tile and holds the
+   badge at its top-right corner, where the left-aligned text usually leaves room.
+   The padding is what holds the badge off the tile's edge, and a numbered tile
+   keeps that width free in the content (see above), so the number never lands on
+   the last letters of a line. Light digits on a dark chip read over the panel, a
+   red block and a green finish alike. */
+.opencode-agents-tile-badge-layer {
+    padding: 1px 2px 0px 0px;
+}
+
+.opencode-agents-tile-badge {
+    font-size: 0.72em;
+    font-weight: bold;
+    color: #e6edf3;
+    background-color: rgba(13, 17, 23, 0.85);
+    border-radius: 3px;
+    padding: 0px 3px;
 }
 
 .opencode-agents-menu-info {

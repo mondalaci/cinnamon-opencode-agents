@@ -16,6 +16,7 @@ const Discovery = imports.lib.discovery;
 const Format = imports.lib.format;
 const State = imports.lib.state;
 const Tiles = imports.lib.tiles;
+const Focus = imports.lib.focus;
 const Monitor = imports.lib.monitor.Monitor;
 const AgentIcon = imports.lib.agenticon;
 const Easing = imports.lib.easing;
@@ -406,6 +407,43 @@ function testTiles() {
     equal("border: only markers take no press", Tiles.atBorder([markers[0]], [200, 20]), null);
 }
 
+// ----------------------------------------------------------------- focus
+
+function testFocus() {
+    let row = ["ses_a", Tiles.IDLE, "ses_b", Tiles.OVERFLOW, "ses_c"];
+    equal("focus: the row keeps its session tiles", Focus.rowIds(row).join(","), "ses_a,ses_b,ses_c");
+    equal("focus: an empty row", Focus.rowIds([]).length, 0);
+    equal("focus: only markers", Focus.rowIds([Tiles.IDLE, Tiles.OVERFLOW]).length, 0);
+
+    equal("focus: the first tile is number one", Focus.numberForIndex(0), 1);
+    equal("focus: the ninth tile is number nine", Focus.numberForIndex(8), 9);
+    equal("focus: a tenth tile carries no number", Focus.numberForIndex(9), 0);
+    equal("focus: a negative index carries no number", Focus.numberForIndex(-1), 0);
+
+    // The top row's digits are ASCII, the keypad's are the 0xffb0 block, and 0
+    // is a digit that happens to number no tile.
+    equal("focus: the top row's digit", Focus.numberFromSymbol(0x31), 1);
+    equal("focus: the keypad's digit", Focus.numberFromSymbol(0xffb5), 5);
+    equal("focus: zero is a digit", Focus.numberFromSymbol(0x30), 0);
+    equal("focus: a letter is not a digit", Focus.numberFromSymbol(0x61), -1);
+    equal("focus: Escape is not a digit", Focus.numberFromSymbol(0xff1b), -1);
+
+    equal("focus: a digit picks its tile", Focus.idForNumber(row, 2), "ses_b");
+    equal("focus: markers do not take a number", Focus.idForNumber(row, 3), "ses_c");
+    equal("focus: a digit past the row picks nothing", Focus.idForNumber(row, 4), null);
+    equal("focus: zero picks nothing", Focus.idForNumber(row, 0), null);
+    equal("focus: the tenth tile has no key", Focus.idForNumber(row, 10), null);
+
+    let entries = [
+        { id: "ses_a", state: "working" },
+        { id: "ses_b", state: "done" },
+        { id: "ses_c", state: "done" },
+    ];
+    equal("focus: the first green tile", Focus.firstInState(row, entries, "done"), "ses_b");
+    equal("focus: no green tile", Focus.firstInState(["ses_a"], entries, "done"), null);
+    equal("focus: no entries at all", Focus.firstInState(row, [], "done"), null);
+}
+
 // ----------------------------------------------------------------- easing
 
 function testEasing() {
@@ -556,6 +594,24 @@ function testLookAndFeel() {
         applet.indexOf("_endCooling") >= 0, "");
     check("look: a retracting tile is held in the row",
         !!applet && applet.indexOf("this._cooling") >= 0 && applet.indexOf("_cooling[id]") >= 0, "");
+    // Keyboard focus: the ring, the numbers over the tiles and the room they
+    // keep free of the text all have to be in the stylesheet, or the mode would
+    // be invisible and the badge would sit on the last letters of a line.
+    check("look: the focus ring is styled",
+        !!css && css.indexOf(".opencode-agents-applet-focused") >= 0, "");
+    check("look: the number badge is styled",
+        !!css && css.indexOf(".opencode-agents-tile-badge") >= 0, "");
+    check("look: a numbered tile keeps the badge's room free",
+        !!css && /\.opencode-agents-tile-content-focused\s*\{[^}]*padding/.test(css), "");
+    check("look: the applet numbers the tiles while focused",
+        !!applet && applet.indexOf("_paintNumbers") >= 0 && applet.indexOf("Focus.numberForIndex") >= 0, "");
+    check("look: Escape leaves the focus mode",
+        !!applet && applet.indexOf("Clutter.KEY_Escape") >= 0 && applet.indexOf("_unfocus") >= 0, "");
+    // A shortcut with nothing to focus answers through the idle icon: a red
+    // blink, so the press never looks like a key that is not bound.
+    check("look: a focus attempt with no tiles blinks the idle icon",
+        !!applet && applet.indexOf("_blinkIdle") >= 0 && applet.indexOf("IDLE_BLINK_MS") >= 0 &&
+        applet.indexOf("State.color(\"blocked\")") >= 0, "");
 }
 
 // Every setting the applet binds must exist in the schema, or the binding
@@ -585,6 +641,12 @@ function testSettingsSchema() {
         Object.keys(schema).filter(function (key) { return key.indexOf("tile-") === 0; }).join(","));
     check("settings: the sweep is documented", schema["animate-tiles"].tooltip.indexOf("sweeps") >= 0, schema["animate-tiles"].tooltip);
     check("settings: the service file is offered", !!schema["use-service"] && !!schema["service-file"], "");
+    check("settings: the focus shortcut is a keybinding, unset by default",
+        !!schema["focus-shortcut"] && schema["focus-shortcut"].type === "keybinding" &&
+        schema["focus-shortcut"].default === "", JSON.stringify(schema["focus-shortcut"]));
+    check("settings: the keyboard focus section lists the shortcut",
+        !!schema.layout["section-keyboard"] &&
+        schema.layout["section-keyboard"].keys.indexOf("focus-shortcut") >= 0, "");
 }
 
 // ------------------------------------------------------------- discovery
@@ -1278,6 +1340,7 @@ async function run() {
     testState();
     testStudio();
     testTiles();
+    testFocus();
     testEasing();
     testAgentIcon();
     testLookAndFeel();
