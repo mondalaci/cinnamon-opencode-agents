@@ -29,14 +29,6 @@
     padding: 0px 5px;
 }
 
-/* A numbered tile keeps the badge's width free at its right edge: 5px of the
-   content's own padding plus 16px for the number and the margin around it. Both
-   text layers carry this, so the dark and bright copies stay aligned and the
-   fill's edge meets them at the same point. */
-.opencode-agents-tile-content-focused {
-    padding: 0px 21px 0px 5px;
-}
-
 /* The working bar's two layers span the whole tile and are clipped to the band
    by the applet, which also sets their colour (it is the state's), so there is
    nothing to size here. */
@@ -106,14 +98,16 @@
 
 /* The number over a focused tile: an overlay that spans the tile and holds the
    badge at its top-right corner, where the left-aligned text usually leaves room.
-   The padding is what holds the badge off the tile's edge, and a numbered tile
-   keeps that width free in the content (see above), so the number never lands on
-   the last letters of a line. Light digits on a dark chip read over the panel, a
-   red block and a green finish alike. */
+   It takes no room from the tile's text and never widens the row, so the number
+   sits over the end of a full line. The layer's padding is what holds the badge
+   off the tile's edge. Light digits on a dark chip read over the panel, a red
+   block and a green finish alike. */
 .opencode-agents-tile-badge-layer {
     padding: 1px 2px 0px 0px;
 }
 
+/* The chip itself. The applet fades it in and out rather than hiding it, so the
+   tile's width never depends on whether a number is up. */
 .opencode-agents-tile-badge {
     font-size: 0.72em;
     font-weight: bold;

@@ -223,9 +223,9 @@ Fix the widget… Ask which file… Refactor the …
   (*Hide the panel icon when no agent is working*) there is nothing to blink and
   the press stays silent.
 - The numbers follow the row, not the conversations: a poll that adds, drops or
-  reorders a tile renumbers what is on screen. Only the first nine tiles are
-  numbered, because a digit has to mean exactly one tile; the rest are reachable
-  by click.
+  reorders a tile renumbers what is on screen. They are drawn over the tiles, so
+  a numbered row keeps the size it had. Only the first nine tiles are numbered,
+  because a digit has to mean exactly one tile; the rest are reachable by click.
 - The mode is a modal grab on the applet, the way a popup menu holds the
   keyboard - without it the shell never sees a key press. That is also why the
   shortcut has to be a Cinnamon keybinding rather than a key the applet watches

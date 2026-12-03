@@ -63,7 +63,6 @@ const SEEN_ICON = "object-select-symbolic";
 const STUDIO_ICON = "window-new-symbolic";
 const OVERFLOW_STYLE = "opencode-agents-tile-overflow";
 const FOCUSED_STYLE = "opencode-agents-applet-focused";
-const CONTENT_FOCUSED_STYLE = "opencode-agents-tile-content-focused";
 const BAR_STYLE = "opencode-agents-bar";
 const BAR_TRACK_STYLE = "opencode-agents-bar-track";
 const FILL_STYLE = "opencode-agents-tile-fill";
@@ -458,8 +457,8 @@ class OpencodeAgentsApplet extends Applet.Applet {
             // lets go of the keyboard instead of holding it for an empty row.
             this._unfocus();
         }
-        // The numbers go on before the row is fitted: a numbered tile keeps its
-        // badge's width free at the right edge, and the fit has to know that.
+        // The numbers go on before the row is fitted, so a tile that was just
+        // added or reordered is numbered for the position it takes.
         this._paintNumbers();
         this._resizeTiles(plan.order);
         this._slideOut(previous, plan.order, leaving);
@@ -732,14 +731,16 @@ class OpencodeAgentsApplet extends Applet.Applet {
         tile._ocFilled = false;
         tile._ocCooling = false;
         tile._ocCoolId = 0;
-        tile._ocFocused = false;
 
         // The keyboard-focus number, drawn over the tile's top-right corner while
         // the row holds the keyboard. The layer spans the tile and a spacer takes
-        // the slack, so the badge sits at the right edge without the number ever
-        // widening the tile; the text is left-aligned, so the corner is usually
-        // free. It is light digits on a dark chip, so it reads over the panel, a
-        // red block and a green finish alike.
+        // the slack, so the badge sits at the right edge as an overlay: the
+        // number takes no room from the text and never widens the tile. The label
+        // keeps a digit's width and is only faded in and out, never hidden: a
+        // hidden child stops counting towards the tile's width, and a tile that
+        // carries no text at all would then grow the moment a number appears. It
+        // is light digits on a dark chip, so it reads over the panel, a red block
+        // and a green finish alike.
         let badgeLayer = new St.BoxLayout({
             style_class: "opencode-agents-tile-badge-layer",
             reactive: false,
@@ -751,10 +752,10 @@ class OpencodeAgentsApplet extends Applet.Applet {
         let badgeSpacer = new St.Widget({ reactive: false });
         badgeSpacer.set_x_expand(true);
         badgeLayer.add_child(badgeSpacer);
-        let badge = new St.Label({ text: "", style_class: "opencode-agents-tile-badge" });
+        let badge = new St.Label({ text: "0", style_class: "opencode-agents-tile-badge" });
         badge.set_y_align(Clutter.ActorAlign.START);
+        badge.set_opacity(0);
         badgeLayer.add_child(badge);
-        badgeLayer.visible = false;
         tile.add_child(badgeLayer);
         tile._ocBadgeLayer = badgeLayer;
         tile._ocBadge = badge;
@@ -2061,9 +2062,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this._focusSignals.push(global.stage.connect("captured-event",
             (actor, event) => this._onFocusEvent(event)));
         this._paintNumbers();
-        // The badges take their room out of the text, so the row is fitted
-        // again with them up.
-        this._resizeTiles(this._tileIds);
         return true;
     }
 
@@ -2084,8 +2082,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this._focusSignals = [];
         this.actor.remove_style_class_name(FOCUSED_STYLE);
         this._paintNumbers();
-        // The room the badges held goes back to the text.
-        this._resizeTiles(this._tileIds);
         try {
             Main.popModal(this.actor);
         } catch (e) {
@@ -2189,9 +2185,11 @@ class OpencodeAgentsApplet extends Applet.Applet {
     // Draws the ascending number over every session tile, or takes the numbers
     // away. The numbers follow the row, not the sessions: a digit is a way to
     // pick a tile where it is now, so a poll that adds, drops or reorders one
-    // renumbers the row. A numbered tile also keeps the badge's width free at
-    // its right edge, so the number sits beside the text instead of on the last
-    // letters of a full line; the row is fitted again with that room taken out.
+    // renumbers the row. The badge is an overlay in the tile's top-right corner
+    // and takes no room from the text: the tiles keep the size they have, and the
+    // number sits over the end of a full line rather than widening the row. It is
+    // faded rather than hidden so the tile's width never depends on whether a
+    // number is up.
     _paintNumbers() {
         let numbers = {};
         if (this._focused) {
@@ -2209,35 +2207,14 @@ class OpencodeAgentsApplet extends Applet.Applet {
                 continue;
             }
             let number = numbers[id];
-            if (tile._ocFocused !== !!number) {
-                tile._ocFocused = !!number;
-                this._setFocusPadding(tile, !!number);
-            }
             if (number) {
                 let text = String(number);
                 if (tile._ocBadge.get_text() !== text) {
                     tile._ocBadge.set_text(text);
                 }
-                tile._ocBadgeLayer.visible = true;
-            } else if (tile._ocBadgeLayer.visible) {
-                tile._ocBadgeLayer.visible = false;
-            }
-        }
-    }
-
-    // Keeps the badge's width free at the tile's right edge, in both text layers
-    // at once: the two copies of a line have to be inset by the same amount, or
-    // the fill's edge would meet them at different points.
-    _setFocusPadding(tile, on) {
-        let rows = [tile._ocTextRow, tile._ocInkRow];
-        for (let i = 0; i < rows.length; i++) {
-            if (!rows[i]) {
-                continue;
-            }
-            if (on) {
-                rows[i].add_style_class_name(CONTENT_FOCUSED_STYLE);
+                tile._ocBadge.set_opacity(255);
             } else {
-                rows[i].remove_style_class_name(CONTENT_FOCUSED_STYLE);
+                tile._ocBadge.set_opacity(0);
             }
         }
     }

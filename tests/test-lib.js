@@ -601,8 +601,9 @@ function testLookAndFeel() {
         !!css && css.indexOf(".opencode-agents-applet-focused") >= 0, "");
     check("look: the number badge is styled",
         !!css && css.indexOf(".opencode-agents-tile-badge") >= 0, "");
-    check("look: a numbered tile keeps the badge's room free",
-        !!css && /\.opencode-agents-tile-content-focused\s*\{[^}]*padding/.test(css), "");
+    check("look: a numbered tile is not resized for its badge",
+        !!applet && applet.indexOf("_setFocusPadding") < 0 &&
+        !!css && css.indexOf("tile-content-focused") < 0, "");
     check("look: the applet numbers the tiles while focused",
         !!applet && applet.indexOf("_paintNumbers") >= 0 && applet.indexOf("Focus.numberForIndex") >= 0, "");
     check("look: Escape leaves the focus mode",
