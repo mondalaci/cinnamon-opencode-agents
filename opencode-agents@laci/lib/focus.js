@@ -3,9 +3,10 @@
 // The panel's shortcut puts the row into a keyboard focus mode: the applet takes
 // the keyboard, a number appears over each session tile (the first nine, one per
 // digit key), a digit opens that tile's conversation in the studio, and Escape
-// lets go. The shortcut pressed again while the row is focused opens the first
-// green (finished, nobody has looked at it yet) conversation on screen, which is
-// the one a glance at the panel is most likely to be about.
+// lets go. The shortcut pressed again while the row is focused opens the
+// leftmost conversation on screen that waits for a human - a green finish nobody
+// has looked at yet, or a red block whose agent cannot go on without an answer -
+// whichever the row puts first.
 //
 // The row is the ids of the tiles as they are drawn, left to right, including
 // the two markers (the idle icon and the +N count) that frame no conversation.
@@ -71,13 +72,32 @@ function idForNumber(order, number) {
     return wanted <= ids.length ? ids[wanted - 1] : null;
 }
 
-// The first tile on screen in `state` - for the shortcut pressed while focused,
-// the first green conversation. Null when the row has none.
+// The first tile on screen in `state`. Null when the row has none.
 function firstInState(order, entries, state) {
     let ids = rowIds(order);
     for (let i = 0; i < ids.length; i++) {
         let entry = Tiles.entryFor(ids[i], entries);
         if (entry && entry.state === state) {
+            return ids[i];
+        }
+    }
+    return null;
+}
+
+// The states that wait for a human: a green finish nobody has read yet, or a
+// red block whose agent stopped for an answer.
+var WAITING = ["blocked", "done"];
+
+// The tile the shortcut opens when pressed again while the row is focused: the
+// leftmost conversation that waits for a human. The row decides, not the state -
+// a red block to the left of a green finish is the one that opens - so the tile
+// is the first one the eye meets that wants attention. Null when nothing waits,
+// which leaves the mode open.
+function firstWaiting(order, entries) {
+    let ids = rowIds(order);
+    for (let i = 0; i < ids.length; i++) {
+        let entry = Tiles.entryFor(ids[i], entries);
+        if (entry && WAITING.indexOf(entry.state) >= 0) {
             return ids[i];
         }
     }

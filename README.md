@@ -55,8 +55,9 @@ Fix the widget… Ask which file… Refactor the …
   looks at it, so the panel is the list of what still wants attention.
 - **From the keyboard** - a configured shortcut (*Panel* → *Keyboard focus*)
   takes the keyboard and numbers the tiles. A digit opens the conversation of
-  the tile it numbers, the shortcut again opens the first green one, and Escape
-  lets go. See *Keyboard focus* below.
+  the tile it numbers, the shortcut again opens the first conversation that
+  waits for a human, leftmost first, and Escape lets go. See *Keyboard
+  focus* below.
 - **`+N`** - more agents are working than the tile limit allows.
 - **Motion** - a session that starts slides in from the left and fades in; one
   that leaves slides out to the left and fades out, while the tiles to its right
@@ -213,9 +214,11 @@ Fix the widget… Ask which file… Refactor the …
 
 - **A digit opens the conversation it numbers** in the studio, the same jump a
   left click makes (see below), and leaves the mode.
-- **The shortcut again opens the first green tile** - the finished conversation
-  nobody has read yet - so the shortcut is "what finished?", and pressing it
-  twice in a row is "show me the news".
+- **The shortcut again opens the leftmost tile that waits for a human** - a
+  green finish nobody has read yet, or a red block whose agent cannot go on
+  without an answer. The row decides, not the colour: whichever of the two comes
+  first from the left is the one that opens. With neither on screen nothing
+  happens and the mode stays, so the numbers and Escape are still there.
 - **Escape lets go**, and so does a click anywhere else; a click on a tile is
   the tile's own, as it always was.
 - **With nothing to focus** the idle icon blinks red for a moment: the shortcut
@@ -312,7 +315,7 @@ on an OS-assigned `--port 0` port, one announced by a service file) and covers:
   tile, and the width fit that hands a short tile's slack to a longer one
 - keyboard focus: which tiles are numbered (markers are not), 1-based numbers
   that stop at nine, the top row's and the keypad's digits, a digit that picks
-  the tile it numbers, and the first green tile of a row
+  the tile it numbers, and the leftmost waiting tile of a row, red or green
 - the easing curves, the working bar sweep and the screen-frame rectangle
 - the idle icon: that the file exists, is an SVG, carries its licence note and
   is tinted, that its paths cannot escape the applet directory, that the old

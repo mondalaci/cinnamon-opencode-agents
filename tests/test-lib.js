@@ -442,6 +442,28 @@ function testFocus() {
     equal("focus: the first green tile", Focus.firstInState(row, entries, "done"), "ses_b");
     equal("focus: no green tile", Focus.firstInState(["ses_a"], entries, "done"), null);
     equal("focus: no entries at all", Focus.firstInState(row, [], "done"), null);
+
+    // The shortcut pressed again picks the leftmost tile that waits for a human,
+    // whether it is red or green: the row decides, not the state.
+    equal("focus: a red block left of a green finish wins", Focus.firstWaiting(row, [
+        { id: "ses_a", state: "working" },
+        { id: "ses_b", state: "blocked" },
+        { id: "ses_c", state: "done" },
+    ]), "ses_b");
+    equal("focus: a green finish left of a red block wins", Focus.firstWaiting(row, [
+        { id: "ses_a", state: "working" },
+        { id: "ses_b", state: "done" },
+        { id: "ses_c", state: "blocked" },
+    ]), "ses_b");
+    equal("focus: a lone red block opens", Focus.firstWaiting(row, [
+        { id: "ses_a", state: "working" },
+        { id: "ses_b", state: "blocked" },
+    ]), "ses_b");
+    equal("focus: working tiles are not waiting", Focus.firstWaiting(row, [
+        { id: "ses_a", state: "working" },
+        { id: "ses_b", state: "idle" },
+    ]), null);
+    equal("focus: no waiting tile without entries", Focus.firstWaiting(row, []), null);
 }
 
 // ----------------------------------------------------------------- easing

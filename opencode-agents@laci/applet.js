@@ -21,8 +21,8 @@
 //
 // The same row can be reached from the keyboard: a configured shortcut focuses
 // it, numbers appear over the tiles, a digit opens that conversation, the
-// shortcut again opens the first green one, and Escape lets go. See lib/focus.js
-// for the numbering and the choosing.
+// shortcut again opens the leftmost conversation that waits for a human, and
+// Escape lets go. See lib/focus.js for the numbering and the choosing.
 //
 // The menu has the details (project, agent, model, status, cost) and the
 // per-session actions. See lib/state.js for the tile states and lib/monitor.js
@@ -2023,11 +2023,12 @@ class OpencodeAgentsApplet extends Applet.Applet {
             () => this._toggleFocus());
     }
 
-    // Not focused, the shortcut takes the keyboard; focused, it opens the first
-    // green tile - the finish nobody has read yet.
+    // Not focused, the shortcut takes the keyboard; focused, it opens the
+    // leftmost tile that waits for a human - a green finish nobody has read yet
+    // or a red block, whichever comes first in the row.
     _toggleFocus() {
         if (this._focused) {
-            this._focusFirstDone();
+            this._focusFirstWaiting();
             return;
         }
         this._focus();
@@ -2165,11 +2166,11 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this._openStudio(id);
     }
 
-    // The shortcut pressed while focused: the first green tile on screen. When
-    // the row has no finish to show nothing happens and the mode stays - there
-    // are still numbers to pick and an Escape to make.
-    _focusFirstDone() {
-        let id = Focus.firstInState(this._tileIds, this._entries(), "done");
+    // The shortcut pressed while focused: the leftmost tile on screen that
+    // waits for a human, red or green. When the row has none nothing happens and
+    // the mode stays - there are still numbers to pick and an Escape to make.
+    _focusFirstWaiting() {
+        let id = Focus.firstWaiting(this._tileIds, this._entries());
         if (!id) {
             return;
         }
