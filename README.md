@@ -48,6 +48,10 @@ Fix the widget… Ask which file… Refactor the …
   menu) marks it viewed **on the server**, so the opencode project studio drops
   its own green dot for the same conversation and every other client agrees - see
   *Seen is a server fact* below.
+- **No-op pushes stay quiet** - a turn that was only a `push` and found the
+  repository already clean and in sync never turns green: the server-side
+  `quiet-push` plug-in (`~/.config/opencode/plugin/quiet-push.ts`) marks that
+  finish viewed as it ends, so the panel and the studio both leave it alone.
 - **The tile is the notification** - the left button opens the conversation in
   the opencode project studio (see *Jumping to the studio* below), the middle
   button dismisses a green tile, and the right button opens the menu, where
@@ -194,6 +198,11 @@ set in its own storage), so an applet-only rule could never match.
   conversation of the same project takes the newest slot (a suspended chat's
   `updated` moving ahead is enough): it is re-read fresh on every poll until the
   marker catches up, so a view posted elsewhere still reaches it.
+- A no-op push is not news either. When a prompt that is only `push` leaves its
+  repository exactly as it found it, the `quiet-push` plug-in posts the view
+  itself with the idle stamp it just saw, and the rule above keeps the finish off
+  the panel and out of the studio. A commit, a push, a dirty tree left behind, or
+  a failed turn is still news.
 - The marker has no history, so on the very first run the panel would open with a
   row of green for finished conversations nobody has ever marked viewed. The
   studio closes that gap: it publishes the view for every row whose dot it is
