@@ -27,6 +27,26 @@ function now() {
     return Date.now();
 }
 
+/**
+ * How long a first-seen finish waits before the panel calls it a green tile.
+ *
+ * A routine push ends with a viewed marker posted by the quiet-push plug-in,
+ * and that mark races the poll that first names the finish. A finish already
+ * on screen is settled by its own fresh read; only the first appearance needs
+ * this pause, and a second is far longer than the plug-in's git check.
+ */
+const QUIET_FINISH_SETTLE_MS = 1000;
+
+/** Resolve after `ms`, on the main loop. */
+function sleep(ms) {
+    return new Promise((resolve) => {
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            resolve();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+}
+
 function emptyModel() {
     return { at: 0, servers: [], sessions: [], active: 0, blocked: 0, working: 0, done: 0, errors: [] };
 }
@@ -436,6 +456,7 @@ var Monitor = class Monitor {
         let doneIds = {};
         let seenIds = {};
         let known = {};
+        let tracked = this._tracked[server.id] || {};
         try {
             let roots = await client.sessions({ limit: 200, order: "desc", rootsOnly: true });
             for (let i = 0; i < roots.length; i++) {
@@ -470,6 +491,39 @@ var Monitor = class Monitor {
             this.log("opencode-agents: " + server.id + " recent session list failed: " + e.message);
         }
 
+        // A finish is not a tile the moment the roots list names it. A routine
+        // push ends with the quiet-push plug-in posting the server's viewed
+        // marker, and that mark races the poll that first sees the finish -
+        // what the roots list read a moment ago still says "unviewed". Give
+        // the mark a beat and read the newcomers again before drawing them; a
+        // tile already on screen is settled by its own fresh read below.
+        let newcomers = [];
+        for (let id in doneIds) {
+            if (!tracked[id]) {
+                newcomers.push(id);
+            }
+        }
+        if (newcomers.length) {
+            await sleep(QUIET_FINISH_SETTLE_MS);
+            if (this._stopped) {
+                return result;
+            }
+            let settled = await mapLimit(newcomers, 6, (id) => this._session(client, server, id, true));
+            for (let i = 0; i < newcomers.length; i++) {
+                let id = newcomers[i];
+                let info = settled[i];
+                let time = info && info.time ? info.time : {};
+                if (!info || !time.idle) {
+                    delete doneIds[id];
+                } else if (time.viewed && time.viewed >= time.idle) {
+                    delete doneIds[id];
+                    seenIds[id] = info;
+                } else {
+                    doneIds[id] = info;
+                }
+            }
+        }
+
         // An unread finish the panel is already showing as a green tile has to
         // be followed until somebody reads it, even after it stops being its
         // project's newest conversation. Otherwise a finish that is displaced
@@ -481,7 +535,6 @@ var Monitor = class Monitor {
         // them. Only a `done` session is tracked: a running or blocked one is
         // re-reported by the active/blocked sweep while it lasts, and its
         // finish reaches the root list at the moment it happens.
-        let tracked = this._tracked[server.id] || {};
         let trackedFresh = {};
         for (let id in tracked) {
             if (!ids[id]) {
