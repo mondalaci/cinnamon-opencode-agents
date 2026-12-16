@@ -821,7 +821,7 @@ async function testClient() {
     equal("client: the permission names its action", permissions[0].action, "bash");
 
     let forms = await asked.forms(env("OPENCODE_TEST_PROJ_B"));
-    equal("client: /api/form returns the pending questions", forms.length, 2);
+    equal("client: /api/form returns the pending questions", forms.length, 3);
     check("client: a form names its session", forms.some(function (form) { return form.sessionID === "ses_question_c"; }), JSON.stringify(forms));
     equal("client: a form carries its title", byId(forms.map(function (f) { return { id: f.sessionID, title: f.title }; }), "ses_question_c").title, "Which colour?");
 
@@ -975,6 +975,15 @@ async function testMonitorSessions() {
         equal("monitor: it keeps its directory", askedIdle.directory, env("OPENCODE_TEST_PROJ_B"));
         equal("monitor: its status is still idle underneath", askedIdle.status, "idle");
     }
+
+    // A subagent runs in a session of its own, marked with the `parentID` of the
+    // turn that spawned it, and the server reports it in `/api/session/active`
+    // beside its parent, exactly like a conversation. It is not a tile: its work
+    // belongs to that turn, and a request it is waiting on is answered in the
+    // parent's turn, so neither its sweep nor its red belongs to the panel.
+    check("monitor: a subagent is not a tile",
+        byId(model.sessions, "ses_child_a") === null && byId(model.sessions, "ses_child_b") === null,
+        model.sessions.map(function (s) { return s.id; }).join(","));
 
     equal("monitor: blocked count", model.blocked, 4);
     equal("monitor: working count", model.working, 1);

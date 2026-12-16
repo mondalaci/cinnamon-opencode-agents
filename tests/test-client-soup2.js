@@ -83,7 +83,7 @@ async function run() {
     equal("soup2: a permission names its session", permissions[0] && permissions[0].sessionID, "ses_blocked_b");
 
     let forms = await authenticated.forms(env("OPENCODE_TEST_PROJ_B"));
-    check("soup2: /api/form works", forms.length === 2, JSON.stringify(forms.length));
+    check("soup2: /api/form works", forms.length === 3, JSON.stringify(forms.length));
 
     // The one write the applet makes, so the POST body path is exercised on
     // libsoup 2.4 as well.

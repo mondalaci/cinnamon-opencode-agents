@@ -55,6 +55,7 @@ cat > "$STATE" <<JSON
   ],
   "sessions": [
     {"id": "ses_busy_a", "directory": "$WORK/proj-a", "status": "running", "title": "Fix the widget", "agent": "build", "updated": 5000},
+    {"id": "ses_child_a", "directory": "$WORK/proj-a", "status": "running", "title": "Subtask inside the turn", "agent": "general", "updated": 9000, "parentID": "ses_busy_a"},
     {"id": "ses_idle_e", "directory": "$WORK/proj-a", "status": "idle", "title": "Finished already", "agent": "build", "updated": 4000},
     {"id": "ses_shared_x", "directory": "$WORK/proj-a", "status": "running", "title": "Seen by two servers", "agent": "build", "updated": 3000}
   ],
@@ -75,6 +76,7 @@ cat > "$STATE_B" <<JSON
     {"id": "ses_question_c", "directory": "$WORK/proj-b", "status": "running", "title": "Pick a colour", "agent": "ask", "updated": 7000},
     {"id": "ses_idle_question_d", "directory": "$WORK/proj-b", "status": "idle", "title": "Ask then idle", "agent": "ask", "updated": 6000},
     {"id": "ses_shared_x", "directory": "$WORK/proj-a", "status": "running", "title": "Seen by two servers", "agent": "build", "updated": 3000},
+    {"id": "ses_child_b", "directory": "$WORK/proj-b", "status": "running", "title": "Subtask asking", "agent": "general", "updated": 5500, "parentID": "ses_blocked_b"},
     {"id": "ses_finished_h", "directory": "$WORK/proj-c", "status": "idle", "title": "Finished on its own", "agent": "build", "updated": 50,
      "time": {"created": 1, "updated": 50, "idle": 1}},
     {"id": "ses_viewed_i", "directory": "$WORK/proj-d", "status": "idle", "title": "Already looked at", "agent": "build", "updated": 60,
@@ -87,6 +89,7 @@ cat > "$STATE_B" <<JSON
   "forms": [
     {"id": "frm_c", "sessionID": "ses_question_c", "title": "Which colour?", "fields": [], "directory": "$WORK/proj-b"},
     {"id": "frm_d", "sessionID": "ses_idle_question_d", "title": "Still there?", "fields": [], "directory": "$WORK/proj-b"},
+    {"id": "frm_child", "sessionID": "ses_child_b", "title": "Which file first?", "fields": [], "directory": "$WORK/proj-b"},
     {"id": "frm_x", "sessionID": "ses_shared_x", "title": "Shared ask", "fields": [], "directory": "$WORK/proj-a"}
   ]
 }

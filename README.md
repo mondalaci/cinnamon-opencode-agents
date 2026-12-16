@@ -160,6 +160,14 @@ now": a session record's own `outcome` and `time.idle` are sticky and describe
 the last turn that *ended*. The full session list is deliberately not swept —
 one active read per poll keeps the applet cheap whatever the project count.
 
+That read names the sessions of running subagents as well: a subagent works in a
+conversation of its own, marked with the `parentID` of the turn that spawned it.
+The panel is about the conversations a human starts, so a child is dropped the
+moment its record names a parent. It therefore gets no tile of its own - neither
+the amber bar of its turn nor the red of a permission or question it waits on,
+which is answered in the turn that spawned it - and it is left out of the active
+total and of the menu's per-server tallies.
+
 A conversation is named by the server a moment after it starts, so a record read
 without a title is not trusted for the whole metadata TTL: it is re-read on the
 next poll, and the tile stops showing the session id as soon as the title
@@ -491,8 +499,9 @@ on an OS-assigned `--port 0` port, one announced by a service file) and covers:
 - A conversation the studio has marked unread while it was running shows its
   green tile in the panel too, but only once the studio has published it: the
   panel polls, so it lags the studio by up to one interval (2 s).
-- The tiles are per conversation, not per subagent: a subagent session is not a
-  tile of its own.
+- The tiles are per conversation, not per subagent: a subagent session carries a
+  `parentID` and is dropped, so a project whose only running work is a subagent
+  shows nothing until the turn that spawned it reports back.
 - Only a permission request or a question counts as blocked; a session whose
   provider is being retried reads as working.
 - Status is per server, so an opencode instance on another machine shows up only

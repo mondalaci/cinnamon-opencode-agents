@@ -418,13 +418,15 @@ var Monitor = class Monitor {
             locations = [server.cwd];
         }
 
+        // Who waits for a human, by session. A subagent asks in a session of its
+        // own, so the request is merged here like any other and the assembly
+        // below is what dresses only a root conversation in it.
         let blockedBySession = {};
         let blockedCount = 0;
         let locationResults = await mapLimit(locations, 4, (directory) => this._blocked(client, server, directory));
         for (let i = 0; i < locationResults.length; i++) {
             let blocked = locationResults[i];
             for (let id in blocked) {
-                blockedCount++;
                 if (!blockedBySession[id] || blocked[id].kind === "permission") {
                     blockedBySession[id] = blocked[id];
                 }
@@ -568,9 +570,21 @@ var Monitor = class Monitor {
         for (let i = 0; i < order.length; i++) {
             let id = order[i];
             let info = infos[i];
+            // A subagent's session is a conversation of its own, marked with the
+            // `parentID` of the turn that spawned it, and `/api/session/active`
+            // lists it beside its parent exactly like one a human started. The
+            // panel is about the conversations a human starts, so a child gets no
+            // tile of its own - neither its sweep, nor the red of a permission it
+            // is waiting on, which is answered in its parent's turn anyway.
+            if (info && info.parentID) {
+                continue;
+            }
             let blocked = blockedBySession[id] || null;
             let done = !!doneIds[id];
             let running = !!active[id];
+            if (blocked) {
+                blockedCount++;
+            }
             result.sessions.push(this._buildSession(id, {
                 active: running,
                 blocked: blocked,
@@ -618,7 +632,6 @@ var Monitor = class Monitor {
             seen: !!ctx.seen,
             blockedReason: blocked ? blockedReason(blocked) : null,
             blockedDetail: blocked ? blockedDetail(blocked) : null,
-            parentID: info && info.parentID ? info.parentID : null,
             cost: info && typeof info.cost === "number" ? info.cost : null,
             tokens: info && info.tokens ? info.tokens : null,
             created: info && info.time ? info.time.created : null,
