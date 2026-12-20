@@ -415,36 +415,12 @@ function testFocus() {
     equal("focus: an empty row", Focus.rowIds([]).length, 0);
     equal("focus: only markers", Focus.rowIds([Tiles.IDLE, Tiles.OVERFLOW]).length, 0);
 
-    equal("focus: the first tile is number one", Focus.numberForIndex(0), 1);
-    equal("focus: the ninth tile is number nine", Focus.numberForIndex(8), 9);
-    equal("focus: a tenth tile carries no number", Focus.numberForIndex(9), 0);
-    equal("focus: a negative index carries no number", Focus.numberForIndex(-1), 0);
+    equal("focus: the number shortcuts are gone",
+        Focus.numberForIndex === undefined && Focus.numberFromSymbol === undefined &&
+        Focus.idForNumber === undefined ? "" : "still exported", "");
 
-    // The top row's digits are ASCII, the keypad's are the 0xffb0 block, and 0
-    // is a digit that happens to number no tile.
-    equal("focus: the top row's digit", Focus.numberFromSymbol(0x31), 1);
-    equal("focus: the keypad's digit", Focus.numberFromSymbol(0xffb5), 5);
-    equal("focus: zero is a digit", Focus.numberFromSymbol(0x30), 0);
-    equal("focus: a letter is not a digit", Focus.numberFromSymbol(0x61), -1);
-    equal("focus: Escape is not a digit", Focus.numberFromSymbol(0xff1b), -1);
-
-    equal("focus: a digit picks its tile", Focus.idForNumber(row, 2), "ses_b");
-    equal("focus: markers do not take a number", Focus.idForNumber(row, 3), "ses_c");
-    equal("focus: a digit past the row picks nothing", Focus.idForNumber(row, 4), null);
-    equal("focus: zero picks nothing", Focus.idForNumber(row, 0), null);
-    equal("focus: the tenth tile has no key", Focus.idForNumber(row, 10), null);
-
-    let entries = [
-        { id: "ses_a", state: "working" },
-        { id: "ses_b", state: "done" },
-        { id: "ses_c", state: "done" },
-    ];
-    equal("focus: the first green tile", Focus.firstInState(row, entries, "done"), "ses_b");
-    equal("focus: no green tile", Focus.firstInState(["ses_a"], entries, "done"), null);
-    equal("focus: no entries at all", Focus.firstInState(row, [], "done"), null);
-
-    // The shortcut pressed again picks the leftmost tile that waits for a human,
-    // whether it is red or green: the row decides, not the state.
+    // The shortcut picks the leftmost tile that waits for a human, whether it is
+    // red or green: the row decides, not the state.
     equal("focus: a red block left of a green finish wins", Focus.firstWaiting(row, [
         { id: "ses_a", state: "working" },
         { id: "ses_b", state: "blocked" },
@@ -616,23 +592,23 @@ function testLookAndFeel() {
         applet.indexOf("_endCooling") >= 0, "");
     check("look: a retracting tile is held in the row",
         !!applet && applet.indexOf("this._cooling") >= 0 && applet.indexOf("_cooling[id]") >= 0, "");
-    // Keyboard focus: the ring, the numbers over the tiles and the room they
-    // keep free of the text all have to be in the stylesheet, or the mode would
-    // be invisible and the badge would sit on the last letters of a line.
-    check("look: the focus ring is styled",
-        !!css && css.indexOf(".opencode-agents-applet-focused") >= 0, "");
-    check("look: the number badge is styled",
-        !!css && css.indexOf(".opencode-agents-tile-badge") >= 0, "");
-    check("look: a numbered tile is not resized for its badge",
-        !!applet && applet.indexOf("_setFocusPadding") < 0 &&
-        !!css && css.indexOf("tile-content-focused") < 0, "");
-    check("look: the applet numbers the tiles while focused",
-        !!applet && applet.indexOf("_paintNumbers") >= 0 && applet.indexOf("Focus.numberForIndex") >= 0, "");
-    check("look: Escape leaves the focus mode",
-        !!applet && applet.indexOf("Clutter.KEY_Escape") >= 0 && applet.indexOf("_unfocus") >= 0, "");
-    // A shortcut with nothing to focus answers through the idle icon: a red
+    // The shortcut opens the first waiting conversation directly: no modal grab,
+    // no focus ring, no numbered tiles and no number keys.
+    check("look: the shortcut opens the first waiting tile",
+        !!applet && applet.indexOf("_openFirstWaiting") >= 0 &&
+        applet.indexOf("Focus.firstWaiting") >= 0, "");
+    check("look: the applet never takes a modal grab or focuses itself",
+        !!applet && applet.indexOf("pushModal") < 0 && applet.indexOf("add_style_class_name") < 0 &&
+        applet.indexOf("_focused") < 0, "");
+    check("look: the number shortcut overlays are gone",
+        !!applet && applet.indexOf("_paintNumbers") < 0 && applet.indexOf("numberForIndex") < 0 &&
+        applet.indexOf("numberFromSymbol") < 0 && applet.indexOf("idForNumber") < 0 &&
+        applet.indexOf("_ocBadge") < 0 && applet.indexOf("KEY_Escape") < 0 &&
+        !!css && css.indexOf(".opencode-agents-applet-focused") < 0 &&
+        css.indexOf(".opencode-agents-tile-badge") < 0, "");
+    // A shortcut with nothing waiting answers through the idle icon: a red
     // blink, so the press never looks like a key that is not bound.
-    check("look: a focus attempt with no tiles blinks the idle icon",
+    check("look: a shortcut with nothing waiting blinks the idle icon",
         !!applet && applet.indexOf("_blinkIdle") >= 0 && applet.indexOf("IDLE_BLINK_MS") >= 0 &&
         applet.indexOf("State.color(\"blocked\")") >= 0, "");
 }
@@ -667,7 +643,7 @@ function testSettingsSchema() {
     check("settings: the focus shortcut is a keybinding, unset by default",
         !!schema["focus-shortcut"] && schema["focus-shortcut"].type === "keybinding" &&
         schema["focus-shortcut"].default === "", JSON.stringify(schema["focus-shortcut"]));
-    check("settings: the keyboard focus section lists the shortcut",
+    check("settings: the keyboard shortcut section lists the shortcut",
         !!schema.layout["section-keyboard"] &&
         schema.layout["section-keyboard"].keys.indexOf("focus-shortcut") >= 0, "");
 }

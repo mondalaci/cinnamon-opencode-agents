@@ -73,7 +73,7 @@
         },
         "section-keyboard": {
             "type": "section",
-            "title": "Keyboard focus",
+            "title": "Keyboard shortcut",
             "keys": [
                 "focus-shortcut",
                 "focus-info"
@@ -299,11 +299,11 @@
     "focus-shortcut": {
         "type": "keybinding",
         "default": "",
-        "description": "Focus the agent tiles",
-        "tooltip": "Takes the keyboard and numbers the tiles, so a conversation can be opened without the mouse. Press it again to open the first green (finished, unread) conversation; Escape leaves."
+        "description": "Open the first pending conversation",
+        "tooltip": "Opens the leftmost tile that waits for a human in the opencode project studio: a red block whose agent needs an answer, or a green finish nobody has read yet. The applet does not take the keyboard or focus itself."
     },
     "focus-info": {
         "type": "label",
-        "description": "While the tiles are focused, 1 to 9 open the conversation of the tile they number in the studio, Escape lets go, and a click anywhere else lets go too. A tile past the ninth carries no number, because a digit has to mean one tile. When there is no tile to focus, the idle icon blinks red."
+        "description": "The shortcut opens the leftmost conversation that waits for a human directly in the studio, without focusing the panel. A red block left of a green finish wins because it comes first in the row. When nothing waits, the idle icon blinks red."
     }
 }

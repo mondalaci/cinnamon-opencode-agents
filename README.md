@@ -59,11 +59,9 @@ Fix the widget… Ask which file… Refactor the …
   button dismisses a green tile, and the right button opens the menu, where
   every action lives. A tile left alone keeps its green fill until somebody
   looks at it, so the panel is the list of what still wants attention.
-- **From the keyboard** - a configured shortcut (*Panel* → *Keyboard focus*)
-  takes the keyboard and numbers the tiles. A digit opens the conversation of
-  the tile it numbers, the shortcut again opens the first conversation that
-  waits for a human, leftmost first, and Escape lets go. See *Keyboard
-  focus* below.
+- **From the keyboard** - a configured shortcut (*Panel* → *Keyboard shortcut*)
+  opens the first conversation that waits for a human directly in the studio,
+  leftmost first, without focusing the applet. See *Keyboard shortcut* below.
 - **`+N`** - more agents are working than the tile limit allows.
 - **Motion** - a session that starts slides in from the left and fades in; one
   that leaves slides out to the left and fades out, while the tiles to its right
@@ -221,40 +219,24 @@ set in its own storage), so an applet-only rule could never match.
   studio closes that gap: it publishes the view for every row whose dot it is
   *not* lighting up, which backfills the marker and keeps the two in step.
 
-## Keyboard focus
+## Keyboard shortcut
 
-The tiles are reachable without the mouse. *Panel* → *Keyboard focus* holds one
-keybinding, empty by default; with a shortcut set, pressing it takes the keyboard
-and the row says so: a blue ring around it, and an ascending number over each of
-the first nine tiles.
+The tiles are reachable without the mouse. *Panel* → *Keyboard shortcut* holds
+one keybinding, empty by default; with a shortcut set, pressing it opens the
+first pending conversation in the studio.
 
-```
-▔▔▔▔▔▔▔▔▔▔▔▔▔  ▔▔▔▔▔▔▔▔▔▔▔▔▔  ▔▔▔▔▔▔▔▔▔▔▔
-uhk.io       1  uhk.io       2  agent        3
-Fix the widget… Ask which file… Refactor the …
-```
-
-- **A digit opens the conversation it numbers** in the studio, the same jump a
-  left click makes (see below), and leaves the mode.
-- **The shortcut again opens the leftmost tile that waits for a human** - a
-  green finish nobody has read yet, or a red block whose agent cannot go on
-  without an answer. The row decides, not the colour: whichever of the two comes
-  first from the left is the one that opens. With neither on screen nothing
-  happens and the mode stays, so the numbers and Escape are still there.
-- **Escape lets go**, and so does a click anywhere else; a click on a tile is
-  the tile's own, as it always was.
-- **With nothing to focus** the idle icon blinks red for a moment: the shortcut
-  was heard, there is just no conversation to give. With the icon hidden
-  (*Hide the panel icon when no agent is working*) there is nothing to blink and
-  the press stays silent.
-- The numbers follow the row, not the conversations: a poll that adds, drops or
-  reorders a tile renumbers what is on screen. They are drawn over the tiles, so
-  a numbered row keeps the size it had. Only the first nine tiles are numbered,
-  because a digit has to mean exactly one tile; the rest are reachable by click.
-- The mode is a modal grab on the applet, the way a popup menu holds the
-  keyboard - without it the shell never sees a key press. That is also why the
-  shortcut has to be a Cinnamon keybinding rather than a key the applet watches
-  for itself.
+- **The shortcut opens the leftmost tile that waits for a human** - a green
+  finish nobody has read yet, or a red block whose agent cannot go on without
+  an answer. The row decides, not the colour: whichever of the two comes first
+  from the left is the one that opens. It is the same jump a left click makes
+  (see below).
+- **The applet does not focus itself** and takes no keyboard grab, so the
+  shortcut works from whatever window you are in; the studio comes forward with
+  the conversation. There are no numbered tiles or per-tile keys.
+- **With nothing waiting** the idle icon blinks red for a moment: the shortcut
+  was heard, there is just no conversation to give. With the icon hidden (*Hide
+  the panel icon when no agent is working*) there is nothing to blink and the
+  press stays silent.
 
 ## Jumping to the studio
 
@@ -285,7 +267,7 @@ click away (*Open in studio* in a session's submenu).
 | --- | --- |
 | General | poll interval (2 s), session details refresh (30 s), projects checked for pending requests (12) |
 | Servers | service file on/off + path, `/proc` scan on/off, additional servers |
-| Panel | show the project, show the subject, agents shown side by side (5), animate new/finished agents, the bar sweep and the screen-border alert, hide when idle; keyboard focus: the focus shortcut (unset by default) |
+| Panel | show the project, show the subject, agents shown side by side (5), animate new/finished agents, the bar sweep and the screen-border alert, hide when idle; keyboard shortcut: open the first pending conversation (unset by default) |
 | Menu | session title length, show model, show directory, show cost/tokens, list idle servers |
 | Actions | studio endpoint and launch command; session action: copy the session ID, run a command (`{id} {title} {project} {dir} {agent} {model} {status}`), or nothing |
 
@@ -302,7 +284,7 @@ opencode-agents@laci/     the applet (installed as one directory)
   lib/monitor.js          poll loop (with its watchdog), active/blocked sweep, per-server merge
   lib/state.js            the tile states, colours and their transitions (pure)
   lib/studio.js           the /focus URL and launch argv for a tile's jump to the studio (pure)
-  lib/focus.js            the keyboard focus numbers and the tile they pick (pure)
+  lib/focus.js            the pending-tile shortcut: which tile opens (pure)
   lib/format.js           menu formatting (pure functions)
   lib/tiles.js            the tile row diff and width fit (pure)
   lib/easing.js           slide curves, the working bar sweep and the screen-frame geometry (pure)
@@ -335,9 +317,8 @@ on an OS-assigned `--port 0` port, one announced by a service file) and covers:
   monitor reports on the first poll, and acknowledgement
 - the tile row diff: slides in and out, reordering, the overflow tile, the idle
   tile, and the width fit that hands a short tile's slack to a longer one
-- keyboard focus: which tiles are numbered (markers are not), 1-based numbers
-  that stop at nine, the top row's and the keypad's digits, a digit that picks
-  the tile it numbers, and the leftmost waiting tile of a row, red or green
+- keyboard shortcut: markers are skipped and the leftmost waiting tile of a row
+  opens, red or green; the number keys and focus mode are gone
 - the easing curves, the working bar sweep and the screen-frame rectangle
 - the idle icon: that the file exists, is an SVG, carries its licence note and
   is tinted, that its paths cannot escape the applet directory, that the old
@@ -478,16 +459,10 @@ on an OS-assigned `--port 0` port, one announced by a service file) and covers:
   applet's own settings are logical pixels. So a `spacing: 10px` rule in the
   stylesheet measures as 20, and the bar's thickness is multiplied by the same
   factor before it is used as a clip, so the band stays thin on a HiDPI panel.
-- The keyboard focus mode is a modal grab on the applet's own actor
-  (`Main.pushModal`), like the one a popup menu takes, and its key handler is a
-  `captured-event` on the stage: a key event is only ever delivered to the key
-  focus actor, and the grab is what puts the shell in that path at all. The
-  compositor runs a registered keybinding *and* delivers the press to the stage,
-  so the handler asks `global.display.get_keybinding_action` before reading a
-  digit and gives a bound key back to its callback - otherwise a shortcut that
-  happened to be a digit would both toggle the mode and pick a tile. Escape, a
-  digit and a click outside are the only events the mode takes; everything else
-  falls through.
+- The shortcut is an xlet hotkey (`Main.keybindingManager.addXletHotKey`) and
+  opens the studio by the same `/focus` request or launch path a click uses.
+  Nothing is grabbed and the applet never takes keyboard focus, so there is no
+  key handler to swallow digits or Escape.
 - `node --check <file>` validates the syntax of every JS file.
 
 ## Limitations
