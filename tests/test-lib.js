@@ -566,6 +566,14 @@ function testLookAndFeel() {
         !!applet && applet.indexOf("bar-area") < 0 && !!css && css.indexOf("bar-area") < 0, "");
     check("look: the applet keeps two lines per tile", !!applet && applet.indexOf("opencode-agents-tile-project") >= 0 &&
         applet.indexOf("opencode-agents-tile-subject") >= 0, "");
+    // Hover belongs to the tile under the pointer, not to the whole applet box
+    // the panel theme would otherwise highlight across every tile at once.
+    check("look: the applet box does not hover the whole row",
+        !!css && /\.applet-box\.opencode-agents-applet:hover[^{]*\{[^}]*background-color:\s*transparent/.test(css) &&
+        !!applet && applet.indexOf("opencode-agents-applet") >= 0, "");
+    check("look: each session tile paints its own hover",
+        !!applet && applet.indexOf("track_hover: true") >= 0 &&
+        applet.indexOf("_tileHoverStyle") >= 0 && applet.indexOf("notify::hover") >= 0, "");
     check("look: clicking a tile acknowledges it", !!applet && applet.indexOf("_acknowledge") >= 0, "");
     check("look: a finished agent stays until acknowledged", !!applet && applet.indexOf("State.resolve") >= 0, "");
     // A fill that ends retracts in place over the studio's six seconds, and the

@@ -4,6 +4,15 @@
     spacing: 10px;
 }
 
+/* The panel theme highlights the whole applet box while the pointer is anywhere
+   over the row, which makes every tile look hovered at once. The applet carries
+   this class on its own box; its stylesheet clears that highlight here and each
+   session tile paints its own hover instead (see _tileHoverStyle in applet.js). */
+.applet-box.opencode-agents-applet:hover,
+.applet-box.opencode-agents-applet:checked {
+    background-color: transparent;
+}
+
 /* A tile is two lines of text (project over conversation subject), with a thin
    progress bar along its top edge that sweeps while the agent works. The
    padding belongs to every tile, not to a come-and-go state class, so nothing
@@ -18,6 +27,7 @@
    included - padding on the tile would leave a rim of panel around it. */
 .opencode-agents-tile-session {
     padding: 0px;
+    border-radius: 5px;
 }
 
 /* The padding is horizontal only: at the two lines' size the panel's height is

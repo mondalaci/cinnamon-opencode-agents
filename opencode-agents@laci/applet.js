@@ -171,6 +171,10 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this._metadata = metadata;
         this.setAllowedLayout(Applet.AllowedLayout.BOTH);
         this._vertical = orientation === St.Side.LEFT || orientation === St.Side.RIGHT;
+        // The panel theme paints the whole applet box on hover, which would
+        // light up every tile in the row at once. The stylesheet clears that for
+        // this class and gives each session tile its own hover instead.
+        this.actor.set_style_class_name("applet-box opencode-agents-applet");
 
         this._model = null;
         this._monitor = null;
@@ -186,6 +190,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this._alerted = {};       // session id -> the fill last announced on screen
         this._frames = [];        // screen-border alert actors still animating
         this._barTimer = 0;
+        this._tileHoverStyleValue = null;
         this._idleBlinkId = 0;    // the idle icon's "nothing waiting" blink
         this._resizeQueued = false;
         this._resizeIdle = 0;
@@ -623,6 +628,7 @@ class OpencodeAgentsApplet extends Applet.Applet {
         let tile = new St.Widget({
             style_class: "opencode-agents-tile opencode-agents-tile-session",
             reactive: true,
+            track_hover: true,
         });
         tile.set_layout_manager(new Clutter.BinLayout());
         tile.set_y_align(Clutter.ActorAlign.CENTER);
@@ -717,8 +723,46 @@ class OpencodeAgentsApplet extends Applet.Applet {
             return true;
         });
 
+        // Hover is per tile, in the panel theme's own applet hover colour, so
+        // only the tile under the pointer lights up.
+        tile.connect("notify::hover", (actor) => {
+            actor.set_style(actor.hover ? this._tileHoverStyle() : null);
+        });
+
         this._refreshTile(tile, id, entry, 0);
         return tile;
+    }
+
+    // The panel theme's applet-box hover background, read from a hidden probe
+    // with the same style class so the tile hover matches any theme. Falls back
+    // to a faint light wash when the theme has no hover colour of its own.
+    _tileHoverStyle() {
+        if (this._tileHoverStyleValue) {
+            return this._tileHoverStyleValue;
+        }
+        let colour = null;
+        let probe = new St.Widget({ style_class: "applet-box", reactive: false });
+        try {
+            probe.visible = false;
+            this.actor.add_child(probe);
+            probe.set_hover(true);
+            colour = probe.get_theme_node().get_background_color();
+        } catch (e) {
+            colour = null;
+        }
+        try {
+            probe.destroy();
+        } catch (e) {
+            // the probe is gone with the applet
+        }
+        if (colour && colour.alpha > 0) {
+            let alpha = colour.alpha / 255;
+            this._tileHoverStyleValue = "background-color: rgba(" + colour.red + "," +
+                colour.green + "," + colour.blue + "," + alpha + ");";
+        } else {
+            this._tileHoverStyleValue = "background-color: rgba(255,255,255,0.12);";
+        }
+        return this._tileHoverStyleValue;
     }
 
     // One text layer: the two lines, left-aligned, in a row that spans the tile
