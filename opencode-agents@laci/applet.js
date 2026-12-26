@@ -277,7 +277,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
         this.settings.bind("click-command", "clickCommand", null);
         this.settings.bind("studio-endpoint", "studioEndpoint", null);
         this.settings.bind("studio-command", "studioCommand", null);
-        this.settings.bind("transient-projects", "transientProjects", this._onTransientProjectsChanged);
         this.settings.bind("focus-shortcut", "focusShortcut", this._onShortcutChanged);
         // A binding only calls back on a change, so the shortcut that was already
         // configured when the applet loaded has to be registered here.
@@ -291,15 +290,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
     }
 
     _onAppearanceChanged() {
-        this._applyModel(this._model);
-    }
-
-    // A different transient list can change what counts as an unread finish, so
-    // the states are re-folded before anything is drawn.
-    _onTransientProjectsChanged() {
-        if (this._model) {
-            this._advanceStates(this._model);
-        }
         this._applyModel(this._model);
     }
 
@@ -339,7 +329,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
     _advanceStates(model) {
         let sessions = model ? model.sessions : [];
         let present = {};
-        let transientFinished = [];
         for (let i = 0; i < sessions.length; i++) {
             let session = sessions[i];
             present[session.id] = true;
@@ -348,15 +337,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
             let raw = State.rawState(session);
             if (raw === "blocked" || raw === "working") {
                 delete this._acknowledged[session.id];
-            }
-            // A transient project is plumbing (the Sidekick router), not work
-            // someone asked for: its finish is acknowledged right away, so the
-            // tile leaves with the sweep instead of waiting for a click. The
-            // server is told too, which is what drops the studio's green dot.
-            if (raw === "done" && !this._acknowledged[session.id]
-                && State.isTransient(session, this.transientProjects)) {
-                this._acknowledged[session.id] = true;
-                transientFinished.push(session);
             }
         }
         this._states = State.resolve(this._states, sessions, this._acknowledged);
@@ -373,9 +353,6 @@ class OpencodeAgentsApplet extends Applet.Applet {
             if (!present[id]) {
                 delete this._acknowledged[id];
             }
-        }
-        for (let i = 0; i < transientFinished.length; i++) {
-            this._view(transientFinished[i]);
         }
     }
 
